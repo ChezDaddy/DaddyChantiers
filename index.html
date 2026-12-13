@@ -75,7 +75,12 @@ table.t th{font-size:12px;text-transform:none;text-align:left;color:var(--mut);f
 table.t td{padding:6px 8px;border-bottom:1px solid var(--rule);vertical-align:top}
 table.t td.n,table.t th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 table.t td.d{white-space:nowrap}
-table.t.ft{table-layout:fixed;min-width:1700px}
+table.t.ft{table-layout:fixed;min-width:1750px}
+/* TEMPORAIRE : colonne Vérifié */
+table.t th.vc,table.t td.vc{text-align:center;padding-left:2px;padding-right:2px}
+table.t tr.fa td.vc,table.t tr.avl td.vc{padding-left:2px!important}
+table.t tr.fa td.vc+td,table.t tr.avl td.vc+td{padding-left:22px}
+table.t td.vc input{width:18px;height:18px;accent-color:#2f7a45;cursor:pointer;margin:0}
 table.t.ft th{white-space:normal;vertical-align:bottom}
 table.t th.dm,table.t td.dm{background:var(--pc1)!important;color:var(--pcd)}
 table.t tr.dv td.dm{background:var(--pc2)!important}
@@ -183,6 +188,7 @@ table.t tr.final td{font-size:16px}
 .lrow .ck label{margin:0!important;font-size:12px!important;color:var(--mut)!important}
 .lrow .ck input{width:20px;height:20px;margin:7px 0}
 @media(max-width:900px){.lrow{grid-template-columns:1fr 1fr!important}}
+.dlg input.numin{text-align:right;font-variant-numeric:tabular-nums}
 
 </style>
 <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
@@ -382,7 +388,7 @@ function parseFinancement(wb, X) {
    DaddyChantier : suivi budgétaire des chantiers (Daddy'Suite)
    Socle Applicatif Daddy'Suite v5.0 : Vanilla JS, Supabase REST
    ============================================================ */
-const APP = { nom: "DaddyChantier", version: "v1.0.0", build: "11-DEC-2026", prefix: "dc" };
+const APP = { nom: "DaddyChantier", version: "v1.0.1", build: "13-DEC-2026", prefix: "dc" };
 /* ---- Supabase : renseigner l'URL et la clé anon du projet dédié ---- */
 const SB_URL = "https://priuermqdavmzufrqmem.supabase.co";   // projet Supabase dédié DaddyChantier
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InByaXVlcm1xZGF2bXp1ZnJxbWVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5OTM2MTMsImV4cCI6MjExMjU2OTYxM30.GrfuGAVvEklsVszytyymGgJxEM3HUGK-xk9tl13PCsY";
@@ -408,6 +414,9 @@ const $ = s => document.querySelector(s);
 const $$ = s => Array.from(document.querySelectorAll(s));
 const esc = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;" }[c]));
 function uid() { try { return crypto.randomUUID(); } catch (e) { return Date.now().toString(36) + Math.random().toString(36).slice(2, 12); } }
+const TOL_TOTAUX = 0.02;   // tolérance d'arrondi des factures fournisseurs (€)
+const NUM_SHORT = ["avancement", "duree", "aleas"];
+function fmtIn(v, short) { if (v === "" || v == null || !String(v).trim()) return ""; const x = r2(num(v)); const p = Math.abs(x).toFixed(2).split("."); const i = (x < 0 ? "-" : "") + p[0].replace(/\B(?=(\d{3})+(?!\d))/g, "\u00a0"); return p[1] === "00" && short ? i : i + "." + p[1]; }
 function num(v) { if (typeof v === "number") return isFinite(v) ? v : 0; const t = String(v == null ? "" : v).replace(/[\s  €%]/g, "").replace(",", "."); const n = parseFloat(t); return isFinite(n) ? n : 0; }
 const r2 = n => Math.round((n + Number.EPSILON) * 100) / 100;
 function eur(n, dec) { const d = dec == null ? 2 : dec; const v = r2(n || 0); const s = Math.abs(v).toFixed(d).split("."); s[0] = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, " "); return (v < 0 ? "-" : "") + s.join(".") + " €"; }
@@ -515,6 +524,7 @@ async function doLogin() {
       currentUser = { login: email, role: u.role, maisonId: u.maison_id || null };
       sessionStorage.setItem("dc_session", JSON.stringify(currentUser));   // 4. session
       $("#login-pwd").value = "";
+      S.view = "gen";                                   // page d'accueil après connexion : Général
       await initSupabase();                             // 5. données APRÈS authentification
     } else showLoginErr("Identifiants incorrects");
   } catch (e) { showLoginErr("Erreur : " + e.message); }
@@ -566,7 +576,7 @@ function stopKeepAlive() { clearInterval(_kaTimer); _kaTimer = null; }
 async function pingSupabase() { if (LOCAL) return; try { await sbFetch("app_users?select=id&limit=1", {}, 5000); } catch (e) { /* silencieux */ } }
 
 /* ---------------- état applicatif ---------------- */
-const S = { loaded: false, progs: [], cur: null, view: "dash", factMode: "lot", filt: { statut: "all", q: "", lot: "all", devisVides: true }, adminTab: "prog", importRes: null };
+const S = { loaded: false, progs: [], cur: null, view: "gen", factMode: "lot", filt: { statut: "all", q: "", lot: "all", devisVides: true, sansPj: false }, adminTab: "prog", importRes: null };
 const P = () => S.progs.find(p => p.id === S.cur) || null;
 const D = sec => _memCache.get(ck(S.cur, sec)) || (sec === "financement" ? emptyFin() : []);
 function emptyFin() { return { dettes: [], subventions: [], bp: { budget: 0, dettes: 0, subventions: 0, fondsPropres: 0 }, notes: "" }; }
@@ -646,6 +656,7 @@ function controles() {
     if (f.datePaiement && f.date && f.datePaiement < f.date) out.push(["w", "Paiement (" + fdate(f.datePaiement) + ") antérieur à la facture (" + fdate(f.date) + ") : " + lab + "."]);
     if (f.datePaiement && !f.bap) out.push(["w", "Facture payée sans bon à payer : " + lab + "."]);
     if (typeof f.taux === "number" && f.ht && Math.abs(r2(num(f.ht) * (1 + f.taux)) - num(f.ttc)) > 1) out.push(["w", "TTC incohérent avec HT et taux de TVA : " + lab + "."]);
+    if (Math.abs(r2(num(f.ht) + num(f.tva) - num(f.ttc))) > TOL_TOTAUX) out.push(["e", "HT + TVA ≠ TTC (" + eur(r2(num(f.ht) + num(f.tva))) + " / " + eur(num(f.ttc)) + ") : " + lab + "."]);
     if (!f.fournisseur) out.push(["w", "Facture sans fournisseur : " + lab + " (lot " + lotN(f.lotId) + ")."]);
     if (!f.date) out.push(["w", "Facture sans date : " + lab + "."]);
   }
@@ -863,17 +874,22 @@ function editSubv(id) {
 /* ---------------- Facturation ---------------- */
 function fStatut(f) { if (f.datePaiement) return `<span class="tag pay">Payée</span>`; if (f.bap) return `<span class="tag bap">Bon à payer</span>`; return `<span class="tag wait">À valider</span>`; }
 function pjLink(u) { const s = safeUrl(u); return s ? `<a class="pj" href="${esc(s)}" target="_blank" rel="noopener">Ouvrir ↗</a>` : `<span class="pj none">aucune</span>`; }
+/* TEMPORAIRE (vérification de la reprise Excel) : case « Vérifié » sur devis, avenants et factures.
+   Champ ajouté : verifie (booléen). Pour retirer : supprimer vck(), ses appels, la colonne Vérif., le filtre « nonverif » et le compteur. */
+function vck(o, sec) { return `<td class="vc"><input type="checkbox" class="vck" data-vs="${sec}" data-vid="${esc(o.id)}"${o.verifie ? " checked" : ""}${canEdit() ? "" : " disabled"} aria-label="Vérifié" title="Vérifié"></td>`; }
 function factMatch(f) {
   const st = S.filt.statut;
   if (st === "apayer" && f.datePaiement) return false;
   if (st === "payee" && !f.datePaiement) return false;
   if (st === "bap" && !(f.bap && !f.datePaiement)) return false;
   if (st === "sanspj" && f.lien) return false;
+  if (S.filt.sansPj && f.lien) return false;   // case « Factures sans pièce »
+  if (st === "nonverif" && f.verifie) return false;
   if (st === "sansdevis" && f.devisId) return false;
   return true;
 }
 function txtMatch(o) { const q = S.filt.q.trim().toLowerCase(); if (!q) return true; return [o.fournisseur, o.ref, o.numero, o.objet, o.libelle, o.description, o.ttc].join(" ").toLowerCase().includes(q); }
-const FACT_COLS = `<colgroup>${[8, 5, 6, 6, 8, 7, 6, 7, 7, 5, 7, 6, 5, 5, 4, 8].map(w => `<col style="width:${w}%">`).join("")}</colgroup>`;
+const FACT_COLS = `<colgroup>${[3, 7, 5, 6, 6, 6, 7, 6, 7, 7, 5, 7, 6, 5, 5, 4, 8].map(w => `<col style="width:${w}%">`).join("")}</colgroup>`;
 function tvaCell(ht, ttc) { const t = ttc - ht; if (!ht && !ttc) return ""; const r = ht ? t / ht : 0; return `${eur(t)}<div class="tx">${ht ? String(+(r * 100).toFixed(2)) + " %" : ""}</div>`; }
 function buildParents(dv) {
   const par = {};
@@ -886,10 +902,11 @@ function buildParents(dv) {
   }
   return par;
 }
+const byDateF = (a, b) => (a.date || "9999") < (b.date || "9999") ? -1 : (a.date || "9999") > (b.date || "9999") ? 1 : String(a.numero || "").localeCompare(String(b.numero || ""), "fr", { numeric: true });   // tri chronologique (sans date en dernier)
 function renderFact(v) {
   const ed = canEdit(), lots = lotsSorted(), dv = D("devis"), fa = D("factures"), byLot = S.factMode === "lot";
   const lotN = id => (lots.find(l => l.id === id) || {}).nom || "Lot inconnu";
-  const statFilt = S.filt.statut !== "all";
+  const statFilt = S.filt.statut !== "all" || S.filt.sansPj;
   const facts = fa.filter(f => factMatch(f) && (S.filt.lot === "all" || f.lotId === S.filt.lot));
   const devs = dv.filter(d => S.filt.lot === "all" || d.lotId === S.filt.lot);
   // groupes
@@ -905,9 +922,9 @@ function renderFact(v) {
   const dim = o => byLot ? esc(o.fournisseur) : esc(lotN(o.lotId));
   const act = (o, kind) => !ed ? "" : kind === "f" ? `<button class="ibtn" data-ef="${o.id}">Modifier</button><button class="ibtn" data-xf="${o.id}">Suppr.</button>`
     : `${kind === "d" ? `<button class="ibtn" data-nf="${o.id}" title="Ajouter une facture sur ce devis">+ Fact.</button>` : ""}<button class="ibtn" data-ed="${o.id}">Modifier</button><button class="ibtn" data-xd="${o.id}">Suppr.</button>`;
-  const rowF = f => `<tr class="fa${f.datePaiement ? "" : " unpaid"}"><td>${dim(f)}</td><td><span class="tag">Facture</span></td><td>${esc(f.numero)}</td><td class="d">${fdate(f.date)}</td><td>${esc(f.libelle)}</td><td class="dm"></td><td class="dm"></td><td class="dm"></td>
+  const rowF = f => `<tr class="fa${f.datePaiement ? "" : " unpaid"}">${vck(f, "factures")}<td>${dim(f)}</td><td><span class="tag">Facture</span></td><td>${esc(f.numero)}</td><td class="d">${fdate(f.date)}</td><td>${esc(f.libelle)}</td><td class="dm"></td><td class="dm"></td><td class="dm"></td>
     <td class="n">${eur(f.ht)}</td><td class="n">${eur(f.tva)}</td><td class="n">${eur(f.ttc)}</td><td></td><td>${fStatut(f)}</td><td class="d${f.datePaiement ? "" : " nopay"}">${f.datePaiement ? fdate(f.datePaiement) : "à saisir"}</td><td>${pjLink(f.lien)}</td><td class="acts">${act(f, "f")}</td></tr>`;
-  const rowAv = a => `<tr class="avl"><td>${dim(a)}</td><td><span class="tag av">Avenant</span>${a.etat === "Annulé" ? ` <span class="tag ann">Annulé</span>` : ""}</td><td>${esc(a.ref)}</td><td>${esc(a.etat && a.etat !== "Annulé" ? a.etat : "")}</td><td>${esc([a.objet, a.description].filter(Boolean).join(" · "))}</td>
+  const rowAv = a => `<tr class="avl">${vck(a, "devis")}<td>${dim(a)}</td><td><span class="tag av">Avenant</span>${a.etat === "Annulé" ? ` <span class="tag ann">Annulé</span>` : ""}</td><td>${esc(a.ref)}</td><td>${esc(a.etat && a.etat !== "Annulé" ? a.etat : "")}</td><td>${esc([a.objet, a.description].filter(Boolean).join(" · "))}</td>
     <td class="n dm">${eur(devisHT(a))}</td><td class="n dm">${tvaCell(devisHT(a), num(a.ttc))}</td><td class="n dm">${eur(a.ttc)}</td><td></td><td></td><td></td><td></td><td></td><td></td><td>${pjLink(a.lien)}</td><td class="acts">${act(a, "a")}</td></tr>`;
   const allPar = buildParents(dv);
   let html = "";
@@ -920,9 +937,9 @@ function renderFact(v) {
       const ids = new Set([d.id].concat(avs.map(a => a.id)));
       const fd = gf.filter(f => ids.has(f.devisId)); fd.forEach(f => used.add(f.id));
       const allF = fa.filter(f => ids.has(f.devisId));
-      const fShow = fd.filter(txtMatch);
+      const fShow = fd.filter(txtMatch).sort(byDateF);
       const dShow = txtMatch(d) || avs.some(txtMatch) || fShow.length;
-      if (statFilt && !fd.length) continue;
+      if (statFilt && !fd.length && !(S.filt.statut === "nonverif" && (!d.verifie || avs.some(a => !a.verifie)))) continue;
       if (!S.filt.devisVides && !allF.length) continue;
       if (!dShow) continue;
       const act_ = [d].concat(avs).filter(x => x.etat !== "Annulé");
@@ -937,28 +954,29 @@ function renderFact(v) {
       const npNote = nonPaye ? `<div class="note">facturé non payé ${eur(nonPaye)}</div>` : "";
       const head = `<td>${dim(d)}</td><td><span class="tag ${d.avenant ? "av" : "dv"}">${d.avenant ? "Avenant" : "Devis"}</span>${d.etat === "Annulé" ? ` <span class="tag ann">Annulé</span>` : ""}</td><td>${esc(d.ref)}</td><td>${esc(d.etat && d.etat !== "Annulé" ? d.etat : "")}</td>`;
       if (!avs.length) {
-        rows += `<tr class="dv">${head}<td>${esc([d.objet, d.description].filter(Boolean).join(" · "))}${npNote}</td>${dCells(dHT, dTTC, true)}${pCells}<td></td><td>${pjLink(d.lien)}</td><td class="acts">${act(d, "d")}</td></tr>` + fShow.map(rowF).join("");
+        rows += `<tr class="dv">${vck(d, "devis")}${head}<td>${esc([d.objet, d.description].filter(Boolean).join(" · "))}${npNote}</td>${dCells(dHT, dTTC, true)}${pCells}<td></td><td>${pjLink(d.lien)}</td><td class="acts">${act(d, "d")}</td></tr>` + fShow.map(rowF).join("");
       } else {
-        rows += `<tr class="dvt"><td colspan="4">${dim(d)} : total devis + ${avs.length} avenant${avs.length > 1 ? "s" : ""}</td><td>${npNote}</td>${dCells(dHT, dTTC, true)}${pCells}<td></td><td></td><td class="acts">${ed ? `<button class="ibtn" data-nf="${d.id}" title="Ajouter une facture sur ce devis">+ Fact.</button>` : ""}</td></tr>`
-          + `<tr class="dv">${head}<td>${esc([d.objet, d.description].filter(Boolean).join(" · "))}</td>${dCells(devisHT(d), num(d.ttc), true)}<td></td><td></td><td></td><td></td><td></td><td></td><td>${pjLink(d.lien)}</td><td class="acts">${act(d, "d")}</td></tr>`
+        rows += `<tr class="dvt"><td class="vc"></td><td colspan="4">${dim(d)} : total devis + ${avs.length} avenant${avs.length > 1 ? "s" : ""}</td><td>${npNote}</td>${dCells(dHT, dTTC, true)}${pCells}<td></td><td></td><td class="acts">${ed ? `<button class="ibtn" data-nf="${d.id}" title="Ajouter une facture sur ce devis">+ Fact.</button>` : ""}</td></tr>`
+          + `<tr class="dv">${vck(d, "devis")}${head}<td>${esc([d.objet, d.description].filter(Boolean).join(" · "))}</td>${dCells(devisHT(d), num(d.ttc), true)}<td></td><td></td><td></td><td></td><td></td><td></td><td>${pjLink(d.lien)}</td><td class="acts">${act(d, "d")}</td></tr>`
           + avs.map(rowAv).join("")
           + fShow.map(rowF).join("");
       }
     }
-    const orph = gf.filter(f => !used.has(f.id) && txtMatch(f));
-    if (orph.length) rows += `<tr class="orh"><td colspan="16">Factures sans devis</td></tr>` + orph.map(rowF).join("");
+    const orph = gf.filter(f => !used.has(f.id) && txtMatch(f)).sort(byDateF);
+    if (orph.length) rows += `<tr class="orh"><td colspan="17">Factures sans devis</td></tr>` + orph.map(rowF).join("");
     if (!rows) continue;
     const inG = f => byLot ? f.lotId === g.key : normF(f.fournisseur) === g.key;
     const bud = gd.filter(d => d.etat !== "Annulé").reduce((s, d) => s + num(d.ttc), 0), fTot = fa.filter(inG).reduce((s, f) => s + num(f.ttc), 0), pTot = fa.filter(f => inG(f) && f.datePaiement).reduce((s, f) => s + num(f.ttc), 0);
     html += `<div class="grp"><div class="grph"><b>${esc(g.titre)}</b>${g.sub ? `<span class="tag">${esc(g.sub)}</span>` : ""}<div class="chips"><span>Devis TTC <b>${eur(bud)}</b></span><span>Facturé <b>${eur(fTot)}</b></span><span>Payé <b>${eur(pTot)}</b></span><span>Avancement <b>${bud ? pct(pTot / bud) : "sans devis"}</b></span></div></div>
-     <div class="scroll"><table class="t ft">${FACT_COLS}<thead><tr><th>${cols}</th><th>Type</th><th>Réf. devis / N° facture</th><th>Date / état</th><th>Objet / libellé</th><th class="n dm">HT devis</th><th class="n dm">TVA devis</th><th class="n dm">TTC devis</th><th class="n">HT payé</th><th class="n">TVA payée</th><th class="n">TTC payé</th><th class="n">Reliquat budget</th><th>Statut</th><th>Date paiement</th><th>Pièce</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+     <div class="scroll"><table class="t ft">${FACT_COLS}<thead><tr><th class="vc" title="Vérifié (temporaire)">Vérif.</th><th>${cols}</th><th>Type</th><th>Réf. devis / N° facture</th><th>Date / état</th><th>Objet / libellé</th><th class="n dm">HT devis</th><th class="n dm">TVA devis</th><th class="n dm">TTC devis</th><th class="n">HT payé</th><th class="n">TVA payée</th><th class="n">TTC payé</th><th class="n">Reliquat budget</th><th>Statut</th><th>Date paiement</th><th>Pièce</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
   }
-  v.innerHTML = `<div class="vhead"><div><h2>Facturation</h2><div class="vsub">${dv.length} devis · ${fa.length} factures</div></div>
+  v.innerHTML = `<div class="vhead"><div><h2>Facturation</h2><div class="vsub">${dv.length} devis · ${fa.length} factures · <b>${dv.filter(x => x.verifie).length + fa.filter(x => x.verifie).length} / ${dv.length + fa.length} lignes vérifiées</b></div></div>
    <div class="act">${ed ? `<button class="btn" id="nDev">+ Devis</button><button class="btn" id="nFac">+ Facture</button>` : ""}<button class="btn pri" id="xXls">Exporter devis et factures (XLS)</button><button class="btn" id="xPdf">PDF</button><button class="btn" id="xCsv">CSV</button></div></div>
   <div class="toolbar"><div class="seg"><button data-m="lot" class="${byLot ? "on" : ""}">Par lot</button><button data-m="four" class="${byLot ? "" : "on"}">Par fournisseur</button></div>
    <select id="fLot" aria-label="Lot"><option value="all">Tous les lots</option>${lots.map(l => `<option value="${l.id}"${S.filt.lot === l.id ? " selected" : ""}>${esc(l.nom)}</option>`).join("")}</select>
-   <select id="fSt" aria-label="Statut"><option value="all">Toutes les factures</option><option value="apayer">Non payées</option><option value="bap">Bon à payer non payées</option><option value="payee">Payées</option><option value="sansdevis">Sans devis</option><option value="sanspj">Sans pièce</option></select>
+   <select id="fSt" aria-label="Statut"><option value="all">Toutes les factures</option><option value="apayer">Non payées</option><option value="bap">Bon à payer non payées</option><option value="payee">Payées</option><option value="sansdevis">Sans devis</option><option value="nonverif">Non vérifiées</option><option value="sanspj">Sans pièce</option></select>
    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="fDv"${S.filt.devisVides ? " checked" : ""}> Devis sans facture</label>
+   <label style="display:flex;gap:6px;align-items:center" title="N'affiche que les factures sans lien vers la pièce"><input type="checkbox" id="fPj"${S.filt.sansPj ? " checked" : ""}> Factures sans pièce</label>
    <input type="search" id="fQ" placeholder="Rechercher fournisseur, n°, montant…" value="${esc(S.filt.q)}"></div>
   <div id="factList">${html || `<div class="card empty">Aucun devis ni facture pour ce filtre.</div>`}</div>`;
   $("#fSt").value = S.filt.statut;
@@ -966,6 +984,7 @@ function renderFact(v) {
   $("#fLot").onchange = e => { S.filt.lot = e.target.value; renderView(); };
   $("#fSt").onchange = e => { S.filt.statut = e.target.value; renderView(); };
   $("#fDv").onchange = e => { S.filt.devisVides = e.target.checked; renderView(); };
+  $("#fPj").onchange = e => { S.filt.sansPj = e.target.checked; renderView(); };
   $("#fQ").oninput = e => { S.filt.q = e.target.value; clearTimeout(S._qt); S._qt = setTimeout(() => { renderView(); const q = $("#fQ"); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 250); };
   $("#xXls").onclick = exportXLS; $("#xCsv").onclick = exportCSV; $("#xPdf").onclick = exportPDF;
   if (!ed) return;
@@ -979,6 +998,11 @@ function renderFact(v) {
     save("factures", D("factures").map(f => f.devisId === d.id ? Object.assign({}, f, { devisId: "" }) : f));
     if (D("devis").some(x => x.parentId === d.id)) save("devis", D("devis").map(x => x.parentId === d.id ? Object.assign({}, x, { parentId: "" }) : x));
     save("devis", D("devis").filter(x => x.id !== d.id)); renderView();
+  });
+  $$(".vck").forEach(cb => cb.onchange = () => {
+    const sec = cb.dataset.vs, arr = D(sec), o = arr.find(x => x.id === cb.dataset.vid); if (!o) return;
+    o.verifie = cb.checked; save(sec, arr);
+    const b = $(".vhead .vsub b"); if (b) b.textContent = (D("devis").filter(x => x.verifie).length + D("factures").filter(x => x.verifie).length) + " / " + (D("devis").length + D("factures").length) + " lignes vérifiées";
   });
   $$("[data-xf]").forEach(b => b.onclick = async () => {
     const f = D("factures").find(x => x.id === b.dataset.xf);
@@ -1007,16 +1031,23 @@ function editDevis(id) {
     const sync = () => { ps.disabled = !av.checked; ps.parentElement.style.opacity = av.checked ? 1 : .5; };
     ls.addEventListener("change", () => { ps.innerHTML = parOpts(ls.value, id).map(o => `<option value="${esc(o[0])}">${esc(o[1])}</option>`).join(""); });
     av.addEventListener("change", sync); sync();
-  }, o => o.lien && !safeUrl(o.lien) ? "Le lien doit commencer par https://" : (o.avenant && !o.parentId ? "Choisis le devis initial auquel rattacher l'avenant." : ""),
+  }, o => {
+    if (o.lien && !safeUrl(o.lien)) return "Le lien doit commencer par https://";
+    if (o.avenant && !o.parentId) return "Choisis le devis initial auquel rattacher l'avenant.";
+    const h = num(o.ht), t = num(o.ttc), tv = r2(t - h);
+    if (h && o.taux !== "mixte" && Math.abs(r2(h * (1 + num(o.taux))) - t) > TOL_TOTAUX) return "Totaux incohérents : HT × (1 + taux) ≠ TTC.";
+    if (h && (tv < -TOL_TOTAUX || tv > r2(Math.abs(h) * 0.2) + TOL_TOTAUX) && Math.sign(h) === Math.sign(t)) return "Totaux incohérents : la TVA implicite (TTC − HT = " + eur(tv) + ") doit être comprise entre 0 et 20 % du HT.";
+    return "";
+  },
   [[["fournisseur", 10], ["avenant", 5], ["ref", 8], ["etat", 8], ["objet", 11], ["description", 14], ["ht", 7], ["taux", 7], ["ttc", 8], ["lien", 14]],
    [["lotId", 14], ["parentId", 28], ["assurance", 14], ["", 36]]]);
 }
 function parOpts(lotId, selfId) { return [["", "Aucun"]].concat(D("devis").filter(d => !d.avenant && d.lotId === lotId && d.id !== selfId).map(d => [d.id, (d.fournisseur || "?") + " · " + (d.ref || "sans réf.") + " · " + eur(d.ttc)])); }
 function wireTva(dlg, withTva) {
   const ht = dlg.querySelector("[name=ht]"), tx = dlg.querySelector("[name=taux]"), ttc = dlg.querySelector("[name=ttc]"), tva = withTva ? dlg.querySelector("[name=tva]") : null;
-  const upd = () => { const m = tx.value === "mixte"; ttc.readOnly = !m; if (tva) tva.readOnly = !m; if (!m) { const v = r2(num(ht.value) * num(tx.value)); if (tva) tva.value = v; ttc.value = r2(num(ht.value) + v); } };
+  const upd = () => { const m = tx.value === "mixte"; ttc.readOnly = !m; if (tva) tva.readOnly = !m; if (!m) { const v = r2(num(ht.value) * num(tx.value)); if (tva) tva.value = fmtIn(v); ttc.value = fmtIn(num(ht.value) + v); } };
   ht.addEventListener("input", upd); tx.addEventListener("change", upd);
-  if (tva) tva.addEventListener("input", () => { if (tx.value === "mixte") ttc.value = r2(num(ht.value) + num(tva.value)); });
+  if (tva) { const sum = () => { if (tx.value === "mixte") ttc.value = fmtIn(num(ht.value) + num(tva.value)); }; tva.addEventListener("input", sum); ht.addEventListener("input", sum); }
   upd();
 }
 function fournisseurs() { return Array.from(new Set(D("devis").map(d => d.fournisseur).concat(D("factures").map(f => f.fournisseur)).filter(Boolean))).sort((a, b) => a.localeCompare(b, "fr")); }
@@ -1055,12 +1086,17 @@ function editFacture(id, devisId) {
       const msg = [];
       if (dupN) msg.push("Ce n° de facture existe déjà pour ce fournisseur.");
       if (dupM.length) msg.push("Même fournisseur et même montant TTC déjà saisi : n° " + dupM.map(x => x.numero || "sans n°").join(", ") + ". Vérifie qu'il ne s'agit pas d'un doublon.");
+      const tv = dlg.querySelector("[name=tva]"), ec = r2(num(ht.value) + num(tv.value) - num(tt.value));
+      if (Math.abs(ec) > TOL_TOTAUX) msg.push("HT + TVA ≠ TTC (écart " + eur(ec) + ").");
+      const dF = dlg.querySelector("[name=date]").value, dP = dlg.querySelector("[name=datePaiement]").value;
+      if (dF && dP && dP < dF) msg.push("La date de paiement est antérieure à la date de facture.");
       w.textContent = msg.length ? "Attention : " + msg.join(" ") : "";
     };
-    [nu, fo, tt, ht].forEach(e => e.addEventListener("input", chk)); dlg.querySelector("[name=taux]").addEventListener("change", () => setTimeout(chk, 0)); chk();
+    [nu, fo, tt, ht, dlg.querySelector("[name=tva]")].forEach(e => e.addEventListener("input", chk)); ["date", "datePaiement"].forEach(k => dlg.querySelector("[name=" + k + "]").addEventListener("change", chk)); dlg.querySelector("[name=taux]").addEventListener("change", () => setTimeout(chk, 0)); chk();
   }, o => {
     if (o.lien && !safeUrl(o.lien)) return "Le lien doit commencer par https://";
-    if (o.datePaiement && o.date && o.datePaiement < o.date) return "La date de paiement est antérieure à la date de facture.";
+    const ecF = r2(num(o.ht) + num(o.tva) - num(o.ttc));
+    if (Math.abs(ecF) > TOL_TOTAUX) return "Totaux incohérents : HT + TVA = " + eur(r2(num(o.ht) + num(o.tva))) + " ≠ TTC " + eur(num(o.ttc)) + " (écart " + eur(ecF) + ").";
     return "";
   }, [[["fournisseur", 9], ["numero", 7], ["date", 7], ["libelle", 11], ["ht", 6], ["taux", 7], ["tva", 6], ["ttc", 6], ["bap", 5], ["datePaiement", 7], ["acquittee", 5], ["lien", 11]],
       [["lotId", 12], ["devisId", 26], ["avancement", 7], ["remise", 7], ["compte", 9], ["", 26]]]);
@@ -1076,7 +1112,7 @@ function formDlg(title, fields, val, onSave, onOpen, validate, layout) {
     if (f.t === "sel") inp = `<select id="${id}" name="${f.k}">${f.opts.map(o => `<option value="${esc(o[0])}"${String(o[0]) === String(v) ? " selected" : ""}>${esc(o[1])}</option>`).join("")}</select>`;
     else if (f.t === "area") inp = `<textarea id="${id}" name="${f.k}">${esc(v)}</textarea>`;
     else if (f.t === "date") inp = `<input type="date" id="${id}" name="${f.k}" value="${esc(v)}">`;
-    else if (f.t === "num") inp = `<input inputmode="decimal" id="${id}" name="${f.k}" value="${esc(v === "" ? "" : r2(num(v)))}">`;
+    else if (f.t === "num") inp = `<input inputmode="decimal" class="numin"${NUM_SHORT.includes(f.k) ? " data-short" : ""} id="${id}" name="${f.k}" value="${esc(fmtIn(v, NUM_SHORT.includes(f.k)))}">`;
     else if (f.t === "pwd") inp = `<input type="password" autocomplete="new-password" id="${id}" name="${f.k}" value="">`;
     else inp = `<input id="${id}" name="${f.k}" value="${esc(v)}"${f.list ? ` list="${id}_l"` : ""}${f.max ? ` maxlength="${f.max}"` : ""}>${f.list ? `<datalist id="${id}_l">${f.list.map(x => `<option value="${esc(x)}">`).join("")}</datalist>` : ""}`;
     return `<div class="${f.full ? "full" : ""}"><label for="${id}">${esc(f.l)}${f.req ? " *" : ""}</label>${inp}</div>`;
@@ -1087,6 +1123,7 @@ function formDlg(title, fields, val, onSave, onOpen, validate, layout) {
     : `<div class="fg">${fields.map(fld).join("")}</div>`;
   ov.innerHTML = `<div class="dlg${layout ? " wide" : ""}" role="dialog" aria-modal="true"><h4>${esc(title)}</h4><div class="bd">${bodyHtml}<div class="fwarn"></div><div class="ferr"></div></div><div class="ft"><button class="btn" data-x>Annuler</button><button class="btn pri" data-ok>Enregistrer</button></div></div>`;
   document.body.appendChild(ov);
+  ov.querySelectorAll("input.numin").forEach(el => el.addEventListener("blur", () => { el.value = fmtIn(el.value, el.hasAttribute("data-short")); }));
   const close = () => ov.remove();
   ov.querySelector("[data-x]").onclick = close;
   ov.addEventListener("keydown", e => { if (e.key === "Escape") close(); });
@@ -1145,7 +1182,8 @@ function exportPDF() {
         const span = td.colSpan || 1;
         const a = td.querySelector("a.pj");
         let txt;
-        if (td.querySelector(".pj")) { txt = a ? "Ouvrir" : ""; if (a) links[ci] = a.href; }
+        if (td.querySelector(".vck")) txt = td.querySelector(".vck").checked ? "OK" : "";
+        else if (td.querySelector(".pj")) { txt = a ? "Ouvrir" : ""; if (a) links[ci] = a.href; }
         else txt = Array.from(td.childNodes).map(n => clean(n.textContent)).filter(Boolean).join("\n");
         row.push(span > 1 ? { content: txt, colSpan: span } : txt); ci += span;
       }
@@ -1155,7 +1193,7 @@ function exportPDF() {
   }
   const doc = new J.jsPDF({ orientation: "landscape", unit: "mm", format: "a3" });
   const titre = p.nom + (p.libelle ? " · " + p.libelle : "") + " : Facturation " + (S.factMode === "lot" ? "par lot" : "par fournisseur");
-  const filt = [S.filt.lot !== "all" ? "lot " + lotName(S.filt.lot) : "", S.filt.statut !== "all" ? $("#fSt").selectedOptions[0].textContent.toLowerCase() : "", S.filt.q ? "recherche « " + S.filt.q + " »" : ""].filter(Boolean).join(", ");
+  const filt = [S.filt.lot !== "all" ? "lot " + lotName(S.filt.lot) : "", S.filt.statut !== "all" ? $("#fSt").selectedOptions[0].textContent.toLowerCase() : "", S.filt.sansPj ? "factures sans pièce" : "", S.filt.q ? "recherche « " + S.filt.q + " »" : ""].filter(Boolean).join(", ");
   const W = doc.internal.pageSize.getWidth();
   const devisCols = new Set(ths.map((th, i) => th.classList.contains("dm") ? i : -1).filter(i => i >= 0));
   const numCols = new Set(ths.map((th, i) => th.classList.contains("n") ? i : -1).filter(i => i >= 0));
@@ -1261,15 +1299,15 @@ function xlsFree(rows, widths, merges) {
 const E = (v, x) => Object.assign({ v: v == null ? "" : (typeof v === "number" ? r2(v) : v), t: "eur" }, x || {});
 function shDevis() {
   const p = P(), dv = D("devis"), fa = D("factures"), parX = buildParents(dv), tx = t => t == null ? "mixte" : t;
-  return xlsTable(["Programme", "Lot", "Fournisseur", "Type", "Réf. devis", "Devis initial", "Objet", "Description", "État", "HT", "Taux TVA", "TTC", "Facturé TTC", "Payé", "Assurance", "Lien devis"],
-    dv.map(d => { const f = fa.filter(x => x.devisId === d.id); return [p.nom, lotName(d.lotId), d.fournisseur, d.avenant ? "Avenant" : "Devis", d.ref, parX[d.id] ? devisRef(parX[d.id]) : "", d.objet, d.description, d.etat, r2(num(d.ht)), tx(d.taux), r2(num(d.ttc)), r2(f.reduce((s, x) => s + num(x.ttc), 0)), r2(f.filter(x => x.datePaiement).reduce((s, x) => s + num(x.ttc), 0)), d.assurance ? "oui" : "non", d.lien || ""]; }),
-    ["s", "s", "s", "s", "s", "s", "s", "s", "s", "eur", "pct", "eur", "eur", "eur", "s", "s"], [12, 28, 24, 9, 16, 16, 28, 30, 14, 14, 9, 14, 14, 14, 10, 40]);
+  return xlsTable(["Programme", "Lot", "Fournisseur", "Type", "Réf. devis", "Devis initial", "Objet", "Description", "État", "HT", "Taux TVA", "TTC", "Facturé TTC", "Payé", "Assurance", "Lien devis", "Vérifié"],
+    dv.map(d => { const f = fa.filter(x => x.devisId === d.id); return [p.nom, lotName(d.lotId), d.fournisseur, d.avenant ? "Avenant" : "Devis", d.ref, parX[d.id] ? devisRef(parX[d.id]) : "", d.objet, d.description, d.etat, r2(num(d.ht)), tx(d.taux), r2(num(d.ttc)), r2(f.reduce((s, x) => s + num(x.ttc), 0)), r2(f.filter(x => x.datePaiement).reduce((s, x) => s + num(x.ttc), 0)), d.assurance ? "oui" : "non", d.lien || "", d.verifie ? "oui" : "non"]; }),
+    ["s", "s", "s", "s", "s", "s", "s", "s", "s", "eur", "pct", "eur", "eur", "eur", "s", "s", "s"], [12, 28, 24, 9, 16, 16, 28, 30, 14, 14, 9, 14, 14, 14, 10, 40, 9]);
 }
 function shFactures() {
   const p = P(), fa = D("factures"), tx = t => t == null ? "mixte" : t;
-  return xlsTable(["Programme", "Lot", "Fournisseur", "Réf. devis", "N° facture", "Date facture", "Libellé", "HT", "Taux TVA", "TVA", "TTC", "Bon à payer", "Date paiement", "Acquittée", "Réglé via", "Lien facture"],
-    fa.map(f => [p.nom, lotName(f.lotId), f.fournisseur, devisRef(f.devisId), f.numero, xlDate(f.date), f.libelle, r2(num(f.ht)), tx(f.taux), r2(num(f.tva)), r2(num(f.ttc)), f.bap ? "oui" : "non", xlDate(f.datePaiement), f.acquittee ? "oui" : "non", f.compte, f.lien || ""]),
-    ["s", "s", "s", "s", "s", "date", "s", "eur", "pct", "eur", "eur", "s", "date", "s", "s", "s"], [12, 28, 24, 16, 16, 13, 28, 14, 9, 13, 14, 11, 13, 10, 14, 40]);
+  return xlsTable(["Programme", "Lot", "Fournisseur", "Réf. devis", "N° facture", "Date facture", "Libellé", "HT", "Taux TVA", "TVA", "TTC", "Bon à payer", "Date paiement", "Acquittée", "Réglé via", "Lien facture", "Vérifié"],
+    fa.map(f => [p.nom, lotName(f.lotId), f.fournisseur, devisRef(f.devisId), f.numero, xlDate(f.date), f.libelle, r2(num(f.ht)), tx(f.taux), r2(num(f.tva)), r2(num(f.ttc)), f.bap ? "oui" : "non", xlDate(f.datePaiement), f.acquittee ? "oui" : "non", f.compte, f.lien || "", f.verifie ? "oui" : "non"]),
+    ["s", "s", "s", "s", "s", "date", "s", "eur", "pct", "eur", "eur", "s", "date", "s", "s", "s", "s"], [12, 28, 24, 16, 16, 13, 28, 14, 9, 13, 14, 11, 13, 10, 14, 40, 9]);
 }
 function shDash() {
   const p = P(), c = calc(), t = c.tot, F2 = xHex(tint(p.couleur, 0.20)), F3 = xHex(tint(p.couleur, 0.32));
@@ -1460,7 +1498,11 @@ function admImport(a) {
   const r = S.importRes;
   a.innerHTML = `<div class="card"><h3>Import d'un ancien suivi travaux Excel</h3>
    <p class="note">Lit les onglets « Lot … », « Débours » et « Financement » d'un classeur de suivi budgétaire. Les liens SharePoint ne sont pas dans les classeurs : à ajouter ensuite ligne par ligne.</p>
-   <div class="toolbar"><input type="file" id="xf" accept=".xlsx,.xlsm,.xls"></div><div id="ires"></div></div>`;
+   <div class="toolbar"><input type="file" id="xf" accept=".xlsx,.xlsm,.xls"></div><div id="ires"></div></div>
+   <div class="card"><h3>Import des liens pièces (factures)</h3>
+   <p class="note">Lit un fichier de correspondance (colonnes Code, Programme, Fournisseur, N° facture, TTC, Lien, Importer). Seules les lignes « Importer = O » sont traitées, et seules les factures <b>sans lien</b> sont complétées : un lien déjà saisi n'est jamais écrasé.</p>
+   <div class="toolbar"><input type="file" id="xlf" accept=".xlsx,.xls"></div><div id="lres"></div></div>`;
+  $("#xlf").onchange = e => { const f = e.target.files[0]; if (f) importLiens(f); };
   $("#xf").onchange = async e => {
     const file = e.target.files[0]; if (!file) return;
     if (typeof XLSX === "undefined") { toast("Bibliothèque Excel non chargée.", "err"); return; }
@@ -1472,6 +1514,49 @@ function admImport(a) {
   };
   if (r) showImport();
 }
+async function importLiens(file) {
+  const el = $("#lres");
+  if (typeof XLSX === "undefined") { toast("Bibliothèque Excel non chargée.", "err"); return; }
+  el.innerHTML = `<div class="spin"><i></i>Lecture du fichier…</div>`;
+  let rows;
+  try { const wb = XLSX.read(await file.arrayBuffer(), { type: "array" }); rows = XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { defval: "" }); }
+  catch (err) { el.innerHTML = `<div class="ferr">Lecture impossible : ${esc(err.message)}</div>`; return; }
+  const col = (r, ...ks) => { for (const k of Object.keys(r)) { const n = normF(k); if (ks.some(x => n.startsWith(x))) return r[k]; } return ""; };
+  const todo = rows.filter(r => String(col(r, "IMPORTER")).trim().toUpperCase() === "O" && safeUrl(col(r, "LIEN")));
+  const byProg = new Map(), rep = { maj: 0, deja: 0, absent: [], horsProg: new Set() };
+  for (const r of todo) {
+    const code = String(col(r, "CODE")).trim(), nom = String(col(r, "PROGRAMME")).trim();
+    const p = S.progs.find(x => normF(x.id) === normF(code)) || S.progs.find(x => normF(x.nom) === normF(nom));
+    if (!p) { rep.horsProg.add(code || nom); continue; }
+    if (!byProg.has(p.id)) byProg.set(p.id, []); byProg.get(p.id).push(r);
+  }
+  if (!byProg.size) { el.innerHTML = `<div class="ferr">Aucune ligne exploitable (Importer = O avec un lien https, programme connu).</div>`; return; }
+  if (!(await confirmDlg(todo.length + " liens à rapprocher sur " + [...byProg.keys()].join(", ") + ". Seules les factures sans lien seront complétées. Continuer ?"))) { el.innerHTML = ""; return; }
+  for (const [pid, rs] of byProg) {
+    try { if (!_memCache.has(ck(pid, "factures"))) await loadProg(pid); } catch (e) { toast("Chargement impossible : " + e.message, "err"); return; }
+    const fa = (_memCache.get(ck(pid, "factures")) || []).map(f => Object.assign({}, f));
+    const used = new Set(); let n = 0;
+    for (const r of rs) {
+      const num = normF(col(r, "NFACTURE", "NUMERO")), ttc = num0(col(r, "TTC")), four = normF(col(r, "FOURNISSEUR")), lien = safeUrl(col(r, "LIEN"));
+      let c = fa.filter(f => !used.has(f.id) && num && normF(f.numero) === num);
+      if (!num) c = fa.filter(f => !used.has(f.id) && four && normF(f.fournisseur) === four && Math.abs(num0(f.ttc) - ttc) < 0.02);
+      if (c.length > 1) { const c2 = c.filter(f => Math.abs(num0(f.ttc) - ttc) < 0.02); if (c2.length) c = c2; }
+      if (c.length > 1 && four) { const c3 = c.filter(f => normF(f.fournisseur) === four); if (c3.length) c = c3; }
+      const t = c.find(f => !safeUrl(f.lien)) || c[0];
+      if (!t) { rep.absent.push(pid + " · " + col(r, "FOURNISSEUR") + " · " + col(r, "NFACTURE", "NUMERO") + " · " + eur(ttc)); continue; }
+      used.add(t.id);
+      if (safeUrl(t.lien)) { rep.deja++; continue; }
+      t.lien = lien; n++;
+    }
+    if (n) { await saveData(pid, "factures", fa); rep.maj += n; }
+  }
+  if (S.cur && byProg.has(S.cur) && S.view !== "admin") renderView();
+  el.innerHTML = `<div class="kpis"><div class="kpi"><div class="kl">Liens ajoutés</div><div class="kv">${rep.maj}</div></div><div class="kpi"><div class="kl">Déjà renseignés (non modifiés)</div><div class="kv">${rep.deja}</div></div><div class="kpi"><div class="kl">Facture introuvable</div><div class="kv">${rep.absent.length}</div></div></div>
+   ${rep.horsProg.size ? `<p class="note">Programmes inconnus ignorés : ${esc([...rep.horsProg].join(", "))}</p>` : ""}
+   ${rep.absent.length ? `<ul class="ctl">${rep.absent.map(a => `<li><span class="lvl w">Introuvable</span>${esc(a)}</li>`).join("")}</ul>` : ""}`;
+  toast(rep.maj + " liens ajoutés.");
+}
+function num0(v) { if (typeof v === "number") return v; const t = String(v || "").replace(/\s| |€/g, "").replace(",", "."); return parseFloat(t) || 0; }
 function showImport() {
   const r = S.importRes, el = $("#ires");
   const tB = r.devis.reduce((s, d) => s + d.ttc, 0), tF = r.factures.reduce((s, f) => s + f.ttc, 0);
