@@ -114,7 +114,7 @@ table.t tr.fa td:first-child{padding-left:22px}
 .bar.over i{background:var(--err)}
 .tag{display:inline-block;font-size:12px;padding:0 7px;border-radius:9px;border:1px solid var(--rule);white-space:nowrap;line-height:18px}
 .tag.dv{background:#eef3f7;border-color:#cdd9e3}.tag.av{background:#f4eefa;border-color:#ddd0ea}.tag.hb{background:#fdecea;border-color:#f0b9b4;color:#9b1c1c}
-.t td.hbn{color:#9b1c1c;font-weight:600}
+.t td.hbn,.t th.hbn{color:#9b1c1c;font-weight:600}
 .tag.pay{background:#e9f4ec;border-color:#bfdcc8;color:var(--ok)}.tag.bap{background:#fff4e0;border-color:#efd5a3;color:#7a4a00}.tag.wait{background:#f3f4f5;color:var(--mut)}
 .tag.ann{background:#fbe9ea;border-color:#f0c4c7;color:var(--err)}
 .toolbar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
@@ -738,7 +738,7 @@ function renderDash(v) {
   <div class="kpis">${kpi("Budget global TTC", eur(t.budget, 0), t.avenants ? "dont avenants " + eur(t.avenants, 0) : "")}${kpi("Facturé TTC", eur(t.factTTC, 0), pct(t.av) + " du budget · " + t.nbF + " factures")}${kpi("Payé", eur(t.paye, 0), "date de paiement renseignée")}${kpi("Facturé non payé", eur(t.aPayer, 0), "dont bon à payer " + eur(Math.max(0, t.bap - t.paye), 0))}${kpi("Reste à facturer", eur(Math.max(0, t.budget - t.factTTC), 0), "budget - facturé")}${kpi("Hors budget initial", eur(t.horsBudget, 0), t.horsBudget && t.budget - t.horsBudget ? "+ " + pct(t.horsBudget / (t.budget - t.horsBudget)) + " du budget initial et avenants" : "devis cochés « Hors budget initial »", t.horsBudget > 0)}${kpi("Dépassements", eur(t.depass, 0), "somme des lots en dépassement", t.depass > 0)}</div>
   <div class="scroll"><table class="t dash"><thead>
    <tr><th class="gh"></th><th class="n gh" colspan="6">Budget</th><th class="n gh" colspan="4">Facturé</th><th class="n gh" colspan="5">Suivi</th></tr>
-   <tr><th>Lot</th><th class="n">HT</th><th class="n">TVA</th><th class="n">TTC initial</th><th class="n">TTC avenant</th><th class="n" title="Devis cochés « Hors budget initial »">TTC hors budget initial</th><th class="n">TTC total</th><th class="n">Nb fact.</th><th class="n">HT</th><th class="n">TVA</th><th class="n">TTC</th><th class="n">Payé</th><th class="n">Facturé non payé</th><th class="n">Budget résiduel</th><th class="n">Avancement financier</th><th class="n">Dépassement</th></tr></thead>
+   <tr><th>Lot</th><th class="n">HT</th><th class="n">TVA</th><th class="n">TTC initial</th><th class="n">TTC avenant</th><th class="n hbn" title="Devis cochés « Hors budget initial »">TTC hors budget initial</th><th class="n">TTC total</th><th class="n">Nb fact.</th><th class="n">HT</th><th class="n">TVA</th><th class="n">TTC</th><th class="n">Payé</th><th class="n">Facturé non payé</th><th class="n">Budget résiduel</th><th class="n">Avancement financier</th><th class="n">Dépassement</th></tr></thead>
   <tbody>${cells(t, "Totaux", "tot top")}
   ${aleas ? `<tr class="aleas"><td colspan="6">Budget de sécurité (aléas ${num(p.aleas)} %, non comptabilisé)</td><td class="n">${eur(t.budget * aleas)}</td><td colspan="9"></td></tr>` : ""}
   ${body || `<tr><td colspan="16" class="empty">Aucun lot.</td></tr>`}</tbody></table></div></div>
@@ -1284,16 +1284,16 @@ function xlsTable(head, data, types, widths) {
   ws["!views"] = [{ state: "frozen", ySplit: 1 }];
   return ws;
 }
-/* cellule libre : valeur simple ou { v, t: "eur"|"pct"|"date", b: gras, h: en-tête, fill: "RRGGBB", sz, wrap } */
+/* cellule libre : valeur simple ou { v, t: "eur"|"pct"|"date", b: gras, h: en-tête, fill: "RRGGBB", sz, wrap, red: rouge hors budget (en-tête : fond rouge ; valeur : texte rouge gras) } */
 function xlsFree(rows, widths, merges) {
   const isO = c => c && typeof c === "object" && !(c instanceof Date);
   const ws = XLSX.utils.aoa_to_sheet(rows.map(r => r.map(c => isO(c) ? (c.v == null ? "" : c.v) : (c == null ? "" : c))), { cellDates: true });
   rows.forEach((r, R) => r.forEach((c, C) => {
     const a = XLSX.utils.encode_cell({ r: R, c: C }); let cell = ws[a]; if (!cell) cell = ws[a] = { t: "s", v: "" };
     const o = isO(c) ? c : {};
-    const font = { name: "Calibri", sz: o.sz || 10, bold: !!(o.b || o.h) }; if (o.h) font.color = { rgb: "FFFFFF" };
+    const font = { name: "Calibri", sz: o.sz || 10, bold: !!(o.b || o.h || o.red) }; if (o.h) font.color = { rgb: "FFFFFF" }; else if (o.red) font.color = { rgb: "9B1C1C" };
     const st = { font };
-    if (o.h) st.fill = { fgColor: { rgb: "284351" } }; else if (o.fill) st.fill = { fgColor: { rgb: o.fill } };
+    if (o.h) st.fill = { fgColor: { rgb: o.red ? "9B1C1C" : "284351" } }; else if (o.fill) st.fill = { fgColor: { rgb: o.fill } };
     if (o.t === "eur") { cell.z = XEUR; st.numFmt = XEUR; }
     if (o.t === "pct") { cell.z = "0.0%"; st.numFmt = "0.0%"; }
     if (o.t === "date" && cell.t === "d") { cell.z = "dd-mmm-yyyy"; st.numFmt = "dd-mmm-yyyy"; }
@@ -1319,8 +1319,8 @@ function shFactures() {
 }
 function shDash() {
   const p = P(), c = calc(), t = c.tot, F2 = xHex(tint(p.couleur, 0.20)), F3 = xHex(tint(p.couleur, 0.32));
-  const line = (o, lab, cat, x) => [Object.assign({ v: lab }, x), Object.assign({ v: cat }, x), E(o.budgetHT, x), E(o.budgetTVA, x), E(o.initial, x), E(o.avenants, x), E(o.horsBudget, x), E(o.budget, x), Object.assign({ v: o.nbF || "" }, x), E(o.factHT, x), E(o.factTVA, x), E(o.factTTC, x), E(o.paye, x), E(o.aPayer, x), E(o.residuel, x), Object.assign({ v: isFinite(o.av) ? o.av : "", t: "pct" }, x), E(o.depass, x)];
-  const H = ["Lot", "Catégorie", "Budget HT", "Budget TVA", "Budget TTC initial", "Budget TTC avenant", "Budget TTC hors budget initial", "Budget TTC total", "Nb fact.", "Facturé HT", "Facturé TVA", "Facturé TTC", "Payé", "Facturé non payé", "Budget résiduel", "Avancement financier", "Dépassement"].map(v => ({ v, h: 1, wrap: 1 }));
+  const line = (o, lab, cat, x) => [Object.assign({ v: lab }, x), Object.assign({ v: cat }, x), E(o.budgetHT, x), E(o.budgetTVA, x), E(o.initial, x), E(o.avenants, x), E(o.horsBudget, Object.assign({ red: 1 }, x)), E(o.budget, x), Object.assign({ v: o.nbF || "" }, x), E(o.factHT, x), E(o.factTVA, x), E(o.factTTC, x), E(o.paye, x), E(o.aPayer, x), E(o.residuel, x), Object.assign({ v: isFinite(o.av) ? o.av : "", t: "pct" }, x), E(o.depass, x)];
+  const H = ["Lot", "Catégorie", "Budget HT", "Budget TVA", "Budget TTC initial", "Budget TTC avenant", "Budget TTC hors budget initial", "Budget TTC total", "Nb fact.", "Facturé HT", "Facturé TVA", "Facturé TTC", "Payé", "Facturé non payé", "Budget résiduel", "Avancement financier", "Dépassement"].map((v, i) => ({ v, h: 1, wrap: 1, red: i === 6 ? 1 : 0 }));
   const rows = [[{ v: p.nom + (p.libelle ? " · " + p.libelle : "") + " : Dashboard (montants TTC sauf mention)", b: 1, sz: 14 }], ["Export du " + todayTxt()], [], H, line(t, "Totaux", "", { b: 1, fill: F3 })];
   if (num(p.aleas)) rows.push([{ v: "Budget de sécurité (aléas " + num(p.aleas) + " %, non comptabilisé)" }, "", "", "", "", "", "", E(t.budget * num(p.aleas) / 100)]);
   for (const cat in CATS) {
