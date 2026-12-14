@@ -389,7 +389,7 @@ function parseFinancement(wb, X) {
    DaddyChantier : suivi budgétaire des chantiers (Daddy'Suite)
    Socle Applicatif Daddy'Suite v5.0 : Vanilla JS, Supabase REST
    ============================================================ */
-const APP = { nom: "DaddyChantier", version: "v1.0.2", build: "14-DEC-2026", prefix: "dc" };
+const APP = { nom: "DaddyChantier", version: "v1.0.3", build: "14-DEC-2026", prefix: "dc" };
 /* ---- Supabase : renseigner l'URL et la clé anon du projet dédié ---- */
 const SB_URL = "https://priuermqdavmzufrqmem.supabase.co";   // projet Supabase dédié DaddyChantier
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InByaXVlcm1xZGF2bXp1ZnJxbWVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5OTM2MTMsImV4cCI6MjExMjU2OTYxM30.GrfuGAVvEklsVszytyymGgJxEM3HUGK-xk9tl13PCsY";
@@ -1043,7 +1043,8 @@ function editDevis(id) {
     if (o.avenant && !o.parentId) return "Choisis le devis initial auquel rattacher l'avenant.";
     const h = num(o.ht), t = num(o.ttc), tv = r2(t - h);
     if (h && o.taux !== "mixte" && Math.abs(r2(h * (1 + num(o.taux))) - t) > TOL_TOTAUX) return "Totaux incohérents : HT × (1 + taux) ≠ TTC.";
-    if (h && (tv < -TOL_TOTAUX || tv > r2(Math.abs(h) * 0.2) + TOL_TOTAUX) && Math.sign(h) === Math.sign(t)) return "Totaux incohérents : la TVA implicite (TTC − HT = " + eur(tv) + ") doit être comprise entre 0 et 20 % du HT.";
+    if (h && t && Math.sign(h) !== Math.sign(t)) return "Totaux incohérents : HT et TTC doivent avoir le même signe (moins-value : les deux en négatif).";
+    if (h && (tv * Math.sign(h) < -TOL_TOTAUX || Math.abs(tv) > r2(Math.abs(h) * 0.2) + TOL_TOTAUX)) return "Totaux incohérents : la TVA implicite (TTC − HT = " + eur(tv) + ") doit être comprise entre 0 et 20 % du HT, avec le même signe que le HT.";
     return "";
   },
   [[["fournisseur", 10], ["avenant", 5], ["ref", 8], ["etat", 8], ["objet", 11], ["description", 14], ["ht", 7], ["taux", 7], ["ttc", 8], ["lien", 14]],
