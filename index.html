@@ -82,7 +82,7 @@ table.t tr.fa td.vc,table.t tr.avl td.vc{padding-left:2px!important}
 table.t tr.fa td.vc+td,table.t tr.avl td.vc+td{padding-left:22px}
 table.t td.vc input{width:18px;height:18px;accent-color:#2f7a45;cursor:pointer;margin:0}
 table.t.ft th{white-space:normal;vertical-align:bottom}
-table.t th.dm,table.t td.dm{background:var(--pc1)!important;color:var(--pcd)}
+table.t th.dm,table.t td.dm{background:var(--pc1)!important;color:#0070C0}table.t td.dm b{color:#0070C0}
 table.t tr.dv td.dm{background:var(--pc2)!important}
 table.t tr.dvt td{background:var(--pc2);font-weight:700;border-top:2px solid var(--pc);border-bottom:1px solid var(--pc3)}
 table.t tr.dvt td.dm{background:var(--pc3)!important}
@@ -113,7 +113,7 @@ table.t tr.fa td:first-child{padding-left:22px}
 .avp{font-weight:700;color:var(--ok);white-space:nowrap;min-width:44px;text-align:right}.avp.over{color:var(--err)}
 .bar.over i{background:var(--err)}
 .tag{display:inline-block;font-size:12px;padding:0 7px;border-radius:9px;border:1px solid var(--rule);white-space:nowrap;line-height:18px}
-.tag.dv{background:#eef3f7;border-color:#cdd9e3}.tag.av{background:#f4eefa;border-color:#ddd0ea}.tag.hb{background:#fdecea;border-color:#f0b9b4;color:#9b1c1c}.chips span.nb,.chips span.nb b{color:#9b1c1c}.tag.dup{background:#fff4e0;border-color:#f3c98b;color:#8a4b00}.tag.dup.e{background:#fdecea;border-color:#f0b9b4;color:#9b1c1c}
+.tag.dv{background:#eef3f7;border-color:#cdd9e3}.tag.av{background:#f4eefa;border-color:#ddd0ea}.tag.hb{background:#fdecea;border-color:#f0b9b4;color:#9b1c1c}.t td.bud,.t th.bud,.t tr td.bud b{color:#0070C0!important}.t td.hbn,.t th.hbn{color:#9b1c1c!important}.t td.it,.t th.it{font-style:italic}.t td.bo,.t th.bo{font-weight:700}.chips span.nb,.chips span.nb b{color:#9b1c1c}.tag.dup{background:#fff4e0;border-color:#f3c98b;color:#8a4b00}.tag.dup.e{background:#fdecea;border-color:#f0b9b4;color:#9b1c1c}
 .t td.hbn,.t th.hbn{color:#9b1c1c;font-weight:600}
 .tag.pay{background:#e9f4ec;border-color:#bfdcc8;color:var(--ok)}.tag.bap{background:#fff4e0;border-color:#efd5a3;color:#7a4a00}.tag.wait{background:#f3f4f5;color:var(--mut)}
 .tag.ann{background:#fbe9ea;border-color:#f0c4c7;color:var(--err)}
@@ -765,8 +765,8 @@ function renderDash(v) {
   const kpi = (l, val, s, al) => `<div class="kpi${al ? " alert" : ""}"><div class="kl">${l}</div><div class="kv">${val}</div><div class="ks">${s || ""}</div></div>`;
   const agg = rr => { const o = {}; ["budgetHT", "budgetTVA", "initial", "avenants", "horsBudget", "budget", "nbF", "factHT", "factTVA", "factTTC", "paye", "aPayer", "residuel", "depass"].forEach(k => { o[k] = rr.reduce((s, r) => s + r[k], 0); }); o.av = o.budget ? o.factTTC / o.budget : (o.factTTC ? Infinity : 0); return o; };
   const cells = (o, first, cls) => `<tr${cls ? ` class="${cls}"` : ""}><td${cls ? "" : ` class="lotn"`}>${first}</td>
-      <td class="n">${eur(o.budgetHT)}</td><td class="n">${eur(o.budgetTVA)}</td><td class="n">${eur(o.initial)}</td><td class="n">${o.avenants ? eur(o.avenants) : ""}</td><td class="n${o.horsBudget ? " hbn" : ""}">${o.horsBudget ? eur(o.horsBudget) : ""}</td><td class="n"><b>${eur(o.budget)}</b></td>
-      <td class="n">${o.nbF || ""}</td><td class="n">${eur(o.factHT)}</td><td class="n">${eur(o.factTVA)}</td><td class="n"><b>${eur(o.factTTC)}</b></td>
+      <td class="n bud it">${eur(o.budgetHT)}</td><td class="n bud it">${eur(o.budgetTVA)}</td><td class="n bud bo">${eur(o.initial)}</td><td class="n bud">${o.avenants ? eur(o.avenants) : ""}</td><td class="n${o.horsBudget ? " hbn" : ""}">${o.horsBudget ? eur(o.horsBudget) : ""}</td><td class="n bud"><b>${eur(o.budget)}</b></td>
+      <td class="n">${o.nbF || ""}</td><td class="n it">${eur(o.factHT)}</td><td class="n it">${eur(o.factTVA)}</td><td class="n"><b>${eur(o.factTTC)}</b></td>
       <td class="n">${eur(o.paye)}</td><td class="n">${o.aPayer > 0.005 || o.aPayer < -0.005 ? eur(o.aPayer) : ""}</td><td class="n${o.residuel < -0.005 ? " neg" : ""}">${eur(o.residuel)}</td><td class="n">${avCell(o.av, o.factTTC)}</td><td class="n${o.depass ? " neg" : ""}">${o.depass ? eur(o.depass) : ""}</td></tr>`;
   let body = "";
   for (const cat in CATS) {
@@ -779,10 +779,10 @@ function renderDash(v) {
   <div id="dash-exp" class="exp">${expHead("Budget global")}
   <div class="kpis">${kpi("Budget global TTC", eur(t.budget, 0), t.avenants ? "dont avenants " + eur(t.avenants, 0) : "")}${kpi("Facturé TTC", eur(t.factTTC, 0), pct(t.av) + " du budget · " + t.nbF + " factures")}${kpi("Payé", eur(t.paye, 0), "date de paiement renseignée")}${kpi("Facturé non payé", eur(t.aPayer, 0), "dont bon à payer " + eur(Math.max(0, t.bap - t.paye), 0))}${kpi("Reste à facturer", eur(Math.max(0, t.budget - t.factTTC), 0), "budget - facturé")}${kpi("Hors budget initial", eur(t.horsBudget, 0), t.horsBudget && t.budget - t.horsBudget ? "+ " + pct(t.horsBudget / (t.budget - t.horsBudget)) + " du budget initial et avenants" : "devis cochés « Hors budget initial »", t.horsBudget > 0)}${kpi("Dépassements", eur(t.depass, 0), "somme des lots en dépassement", t.depass > 0)}</div>
   <div class="scroll"><table class="t dash"><thead>
-   <tr><th class="gh"></th><th class="n gh" colspan="6">Budget</th><th class="n gh" colspan="4">Facturé</th><th class="n gh" colspan="5">Suivi</th></tr>
-   <tr><th>Lot</th><th class="n">HT</th><th class="n">TVA</th><th class="n">TTC initial</th><th class="n">TTC avenant</th><th class="n hbn" title="Devis cochés « Hors budget initial »">TTC hors budget initial</th><th class="n">TTC total</th><th class="n">Nb fact.</th><th class="n">HT</th><th class="n">TVA</th><th class="n">TTC</th><th class="n">Payé</th><th class="n">Facturé non payé</th><th class="n">Budget résiduel</th><th class="n">Avancement financier</th><th class="n">Dépassement</th></tr></thead>
+   <tr><th class="gh"></th><th class="n gh bud" colspan="6">Budget</th><th class="n gh" colspan="4">Facturé</th><th class="n gh" colspan="5">Suivi</th></tr>
+   <tr><th>Lot</th><th class="n bud it">HT</th><th class="n bud it">TVA</th><th class="n bud bo">TTC initial</th><th class="n bud">TTC avenant</th><th class="n hbn" title="Devis cochés « Hors budget initial »">TTC hors budget initial</th><th class="n bud">TTC total</th><th class="n">Nb fact.</th><th class="n it">HT</th><th class="n it">TVA</th><th class="n">TTC</th><th class="n">Payé</th><th class="n">Facturé non payé</th><th class="n">Budget résiduel</th><th class="n">Avancement financier</th><th class="n">Dépassement</th></tr></thead>
   <tbody>${cells(t, "Totaux", "tot top")}
-  ${aleas ? `<tr class="aleas"><td colspan="6">Budget de sécurité (aléas ${num(p.aleas)} %, non comptabilisé)</td><td class="n">${eur(t.budget * aleas)}</td><td colspan="9"></td></tr>` : ""}
+  ${aleas ? `<tr class="aleas"><td colspan="6">Budget de sécurité (aléas ${num(p.aleas)} %, non comptabilisé)</td><td class="n bud">${eur(t.budget * aleas)}</td><td colspan="9"></td></tr>` : ""}
   ${body || `<tr><td colspan="16" class="empty">Aucun lot.</td></tr>`}</tbody></table></div></div>
   <div class="card"><h3>Suspicions de doublons (${dup.groups.length})</h3>${dup.groups.length ? `<ul class="ctl">${dup.groups.map(g => `<li><span class="lvl ${g.lvl}">${g.lvl === "e" ? "Probable" : "Suspicion"}</span>${esc((g.kind === "f" ? "Factures : " : "Devis : ") + g.items.map(x => dupLab(x, g.kind)).join(" / "))}</li>`).join("")}</ul><div class="note">Probable : même n° et même fournisseur. Suspicion : même fournisseur et même TTC (factures à moins de ${DUP_JOURS} jours d'écart), ou même n° chez deux fournisseurs. Le bouton « Pas un doublon » de la Facturation fait taire une paire.</div>` : `<div class="note">Aucune suspicion de doublon.</div>`}</div>
   <div class="card"><h3>Contrôles automatiques (${ctl.filter(x => x[0] !== "i").length})</h3>${ctl.length ? `<ul class="ctl">${ctl.map(x => `<li><span class="lvl ${x[0]}">${x[0] === "e" ? "Erreur" : x[0] === "w" ? "Alerte" : "Info"}</span>${esc(x[1])}</li>`).join("")}</ul>` : `<div class="note">Aucune anomalie détectée.</div>`}</div>`;
@@ -814,10 +814,10 @@ async function renderGen(v) {
    <div class="act"><button class="btn" id="xgenp">Export programme complet</button><button class="btn" id="xgenx">Exporter en Excel</button><button class="btn pri" id="xgen">Exporter en image (PNG)</button></div></div>
   <div id="gen-exp" class="exp"><div class="xh"><img src="${LOGO}" alt=""><b>Foncière Daddy : vue générale des programmes</b><span>${APP.nom} · ${todayTxt()}</span></div>
   <div class="scroll"><table class="t"><thead>
-   <tr><th class="gh"></th><th class="n gh" colspan="2">Budget</th><th class="n gh" colspan="${years.length + 1 + (hasAvant ? 1 : 0)}">Payé</th><th class="n gh">Subventions</th><th class="n gh">Dettes</th><th class="n gh">Fonds propres</th></tr>
-   <tr><th>Programme</th><th class="n">Budget TTC</th><th class="n">Dépassements</th>${hasAvant ? `<th class="n">Avant 2025</th>` : ""}${years.map(y => `<th class="n">${y}</th>`).join("")}<th class="n">Total payé</th><th class="n">Accordées</th><th class="n">Montant</th><th class="n">Budget - subv. - dettes</th></tr></thead><tbody>
-   ${data.map(d => `<tr><td>${lnk(d.p)}</td><td class="n">${eur(d.c.tot.budget)}</td><td class="n${d.c.tot.depass ? " neg" : ""}">${d.c.tot.depass ? eur(d.c.tot.depass) : ""}</td>${hasAvant ? `<td class="n">${d.avant ? eur(d.avant) : ""}</td>` : ""}${years.map(y => `<td class="n">${d.py[y] ? eur(d.py[y]) : ""}</td>`).join("")}<td class="n"><b>${eur(d.c.tot.paye)}</b></td><td class="n">${eur(d.f.subv)}</td><td class="n">${eur(d.f.dettes)}</td><td class="n${d.f.fp < -0.005 ? " neg" : ""}"><b>${eur(d.f.fp)}</b></td></tr>`).join("") || `<tr><td colspan="${7 + years.length}" class="empty">Aucun programme.</td></tr>`}
-   </tbody><tfoot><tr class="tot"><td>Total</td><td class="n">${eur(T("budget"))}</td><td class="n">${T("depass") ? eur(T("depass")) : ""}</td>${hasAvant ? `<td class="n">${eur(sumA)}</td>` : ""}${years.map(y => `<td class="n">${eur(sumY(y))}</td>`).join("")}<td class="n">${eur(T("paye"))}</td><td class="n">${eur(F("subv"))}</td><td class="n">${eur(F("dettes"))}</td><td class="n${F("fp") < -0.005 ? " neg" : ""}">${eur(F("fp"))}</td></tr></tfoot></table></div>
+   <tr><th class="gh"></th><th class="n gh bud" colspan="4">Budget</th><th class="n gh" colspan="2">Avancement</th><th class="n gh" colspan="${years.length + 1 + (hasAvant ? 1 : 0)}">Payé</th><th class="n gh">Subventions</th><th class="n gh">Dettes</th><th class="n gh">Fonds propres</th></tr>
+   <tr><th>Programme</th><th class="n bud bo">TTC initial</th><th class="n bud">TTC avenant</th><th class="n hbn" title="Devis cochés « Hors budget initial »">TTC hors budget initial</th><th class="n bud bo">Budget total</th><th class="n" title="Facturé TTC / budget TTC">Avancement financier</th><th class="n">Dépassements</th>${hasAvant ? `<th class="n">Avant 2025</th>` : ""}${years.map(y => `<th class="n">${y}</th>`).join("")}<th class="n">Total payé</th><th class="n">Accordées</th><th class="n">Montant</th><th class="n">Budget - subv. - dettes</th></tr></thead><tbody>
+   ${data.map(d => `<tr><td>${lnk(d.p)}</td><td class="n bud bo">${eur(d.c.tot.initial)}</td><td class="n bud">${d.c.tot.avenants ? eur(d.c.tot.avenants) : ""}</td><td class="n hbn">${d.c.tot.horsBudget ? eur(d.c.tot.horsBudget) : ""}</td><td class="n bud bo">${eur(d.c.tot.budget)}</td><td class="n">${avCell(d.c.tot.budget ? d.c.tot.factTTC / d.c.tot.budget : (d.c.tot.factTTC ? Infinity : 0), d.c.tot.factTTC)}</td><td class="n${d.c.tot.depass ? " neg" : ""}">${d.c.tot.depass ? eur(d.c.tot.depass) : ""}</td>${hasAvant ? `<td class="n">${d.avant ? eur(d.avant) : ""}</td>` : ""}${years.map(y => `<td class="n">${d.py[y] ? eur(d.py[y]) : ""}</td>`).join("")}<td class="n"><b>${eur(d.c.tot.paye)}</b></td><td class="n">${eur(d.f.subv)}</td><td class="n">${eur(d.f.dettes)}</td><td class="n${d.f.fp < -0.005 ? " neg" : ""}"><b>${eur(d.f.fp)}</b></td></tr>`).join("") || `<tr><td colspan="${11 + years.length + (hasAvant ? 1 : 0)}" class="empty">Aucun programme.</td></tr>`}
+   </tbody><tfoot><tr class="tot"><td>Total</td><td class="n bud">${eur(T("initial"))}</td><td class="n bud">${T("avenants") ? eur(T("avenants")) : ""}</td><td class="n hbn">${T("horsBudget") ? eur(T("horsBudget")) : ""}</td><td class="n bud">${eur(T("budget"))}</td><td class="n">${avCell(T("budget") ? T("factTTC") / T("budget") : (T("factTTC") ? Infinity : 0), T("factTTC"))}</td><td class="n">${T("depass") ? eur(T("depass")) : ""}</td>${hasAvant ? `<td class="n">${eur(sumA)}</td>` : ""}${years.map(y => `<td class="n">${eur(sumY(y))}</td>`).join("")}<td class="n">${eur(T("paye"))}</td><td class="n">${eur(F("subv"))}</td><td class="n">${eur(F("dettes"))}</td><td class="n${F("fp") < -0.005 ? " neg" : ""}">${eur(F("fp"))}</td></tr></tfoot></table></div>
   </div>`;
   $("#xgen").onclick = () => exportPNG($("#gen-exp"), "General"); $("#xgenx").onclick = exportXLSGen; $("#xgenp").onclick = chooseProgExport;
   $$("[data-pg]").forEach(b => b.onclick = async () => { S.view = "dash"; if (b.dataset.pg !== S.cur) await switchProg(b.dataset.pg); else { renderShell(); renderView(); } });
@@ -1137,6 +1137,8 @@ function editFacture(id, devisId) {
     save("factures", id ? D("factures").map(x => x.id === id ? n : x) : D("factures").concat([n])); renderView();
   }, dlg => {
     wireTva(dlg, true);
+    const dpI = dlg.querySelector("[name=datePaiement]"), bapI = dlg.querySelector("[name=bap]");   // v1.0.4 : facture payée => bon à payer coché par défaut
+    ["change", "input"].forEach(ev => dpI.addEventListener(ev, () => { if (dpI.value) bapI.checked = true; }));
     const ls = dlg.querySelector("[name=lotId]"), ds = dlg.querySelector("[name=devisId]"), fo = dlg.querySelector("[name=fournisseur]"), nu = dlg.querySelector("[name=numero]"), w = dlg.querySelector(".fwarn");
     ds.innerHTML = devHtml(f.devisId || "");
     ls.addEventListener("change", () => { const d = dvs.find(x => x.id === ds.value); if (d && d.lotId !== ls.value) ds.value = ""; });
@@ -1428,14 +1430,14 @@ function genData() {
 }
 function shGen(G) {
   const { data, years, hasAvant } = G;
-  const H = ["Programme", "Libellé", "Budget TTC", "Dépassements"].concat(hasAvant ? ["Payé avant 2025"] : [], years.map(y => "Payé " + y), ["Total payé", "Subventions accordées", "Dettes", "Fonds propres"]).map(v => ({ v, h: 1, wrap: 1 }));
-  const line = (lab, lib, b, d, x) => [Object.assign({ v: lab }, x), Object.assign({ v: lib }, x), E(b.budget, x), E(b.depass, x)].concat(hasAvant ? [E(d.avant, x)] : [], years.map(y => E(d.py[y] || 0, x)), [E(b.paye, x), E(d.subv, x), E(d.dettes, x), E(d.fp, x)]);
+  const H = ["Programme", "Libellé", "Budget TTC initial", "Budget TTC avenant", "Budget TTC hors budget initial", "Budget total TTC", "Avancement financier", "Dépassements"].concat(hasAvant ? ["Payé avant 2025"] : [], years.map(y => "Payé " + y), ["Total payé", "Subventions accordées", "Dettes", "Fonds propres"]).map((v, k) => ({ v, h: 1, wrap: 1, red: k === 4 ? 1 : 0 }));
+  const line = (lab, lib, b, d, x) => [Object.assign({ v: lab }, x), Object.assign({ v: lib }, x), E(b.initial, x), E(b.avenants, x), E(b.horsBudget, Object.assign({ red: 1 }, x)), E(b.budget, x), Object.assign({ v: b.budget ? b.factTTC / b.budget : "", t: "pct" }, x), E(b.depass, x)].concat(hasAvant ? [E(d.avant, x)] : [], years.map(y => E(d.py[y] || 0, x)), [E(b.paye, x), E(d.subv, x), E(d.dettes, x), E(d.fp, x)]);
   const sum = f => data.reduce((s, d) => s + f(d), 0);
-  const tot = { budget: sum(d => d.c.tot.budget), depass: sum(d => d.c.tot.depass), paye: sum(d => d.c.tot.paye) };
+  const tot = { initial: sum(d => d.c.tot.initial), avenants: sum(d => d.c.tot.avenants), horsBudget: sum(d => d.c.tot.horsBudget), budget: sum(d => d.c.tot.budget), factTTC: sum(d => d.c.tot.factTTC), depass: sum(d => d.c.tot.depass), paye: sum(d => d.c.tot.paye) };
   const totD = { avant: sum(d => d.avant), py: Object.fromEntries(years.map(y => [y, sum(d => d.py[y] || 0)])), subv: sum(d => d.f.subv), dettes: sum(d => d.f.dettes), fp: sum(d => d.f.fp) };
   const rows = [[{ v: "Foncière Daddy : vue générale des programmes (montants TTC)", b: 1, sz: 14 }], ["Export du " + todayTxt()], [], H, line("Total", "", tot, totD, { b: 1, fill: "D9DEE2" })];
   data.forEach(d => rows.push(line(d.p.nom, d.p.libelle || "", d.c.tot, { avant: d.avant, py: d.py, subv: d.f.subv, dettes: d.f.dettes, fp: d.f.fp })));
-  const ws = xlsFree(rows, [20, 26, 15, 14].concat(hasAvant ? [14] : [], years.map(() => 15), [15, 15, 15, 15]));
+  const ws = xlsFree(rows, [20, 26, 15, 15, 15, 15, 12, 14].concat(hasAvant ? [14] : [], years.map(() => 15), [15, 15, 15, 15]));
   ws["!views"] = [{ state: "frozen", ySplit: 4 }];
   return ws;
 }
