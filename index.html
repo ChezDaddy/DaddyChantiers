@@ -113,7 +113,7 @@ table.t tr.fa td:first-child{padding-left:22px}
 .avp{font-weight:700;color:var(--ok);white-space:nowrap;min-width:44px;text-align:right}.avp.over{color:var(--err)}
 .bar.over i{background:var(--err)}
 .tag{display:inline-block;font-size:12px;padding:0 7px;border-radius:9px;border:1px solid var(--rule);white-space:nowrap;line-height:18px}
-.tag.dv{background:#eef3f7;border-color:#cdd9e3}.tag.av{background:#f4eefa;border-color:#ddd0ea}.tag.hb{background:#fdecea;border-color:#f0b9b4;color:#9b1c1c}
+.tag.dv{background:#eef3f7;border-color:#cdd9e3}.tag.av{background:#f4eefa;border-color:#ddd0ea}.tag.hb{background:#fdecea;border-color:#f0b9b4;color:#9b1c1c}.chips span.nb,.chips span.nb b{color:#9b1c1c}.tag.dup{background:#fff4e0;border-color:#f3c98b;color:#8a4b00}.tag.dup.e{background:#fdecea;border-color:#f0b9b4;color:#9b1c1c}
 .t td.hbn,.t th.hbn{color:#9b1c1c;font-weight:600}
 .tag.pay{background:#e9f4ec;border-color:#bfdcc8;color:var(--ok)}.tag.bap{background:#fff4e0;border-color:#efd5a3;color:#7a4a00}.tag.wait{background:#f3f4f5;color:var(--mut)}
 .tag.ann{background:#fbe9ea;border-color:#f0c4c7;color:var(--err)}
@@ -389,7 +389,7 @@ function parseFinancement(wb, X) {
    DaddyChantier : suivi budgétaire des chantiers (Daddy'Suite)
    Socle Applicatif Daddy'Suite v5.0 : Vanilla JS, Supabase REST
    ============================================================ */
-const APP = { nom: "DaddyChantier", version: "v1.0.3", build: "14-DEC-2026", prefix: "dc" };
+const APP = { nom: "DaddyChantier", version: "v1.0.4", build: "17-DEC-2026", prefix: "dc" };
 /* ---- Supabase : renseigner l'URL et la clé anon du projet dédié ---- */
 const SB_URL = "https://priuermqdavmzufrqmem.supabase.co";   // projet Supabase dédié DaddyChantier
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InByaXVlcm1xZGF2bXp1ZnJxbWVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5OTM2MTMsImV4cCI6MjExMjU2OTYxM30.GrfuGAVvEklsVszytyymGgJxEM3HUGK-xk9tl13PCsY";
@@ -577,7 +577,7 @@ function stopKeepAlive() { clearInterval(_kaTimer); _kaTimer = null; }
 async function pingSupabase() { if (LOCAL) return; try { await sbFetch("app_users?select=id&limit=1", {}, 5000); } catch (e) { /* silencieux */ } }
 
 /* ---------------- état applicatif ---------------- */
-const S = { loaded: false, progs: [], cur: null, view: "gen", factMode: "lot", filt: { statut: "all", q: "", lot: "all", devisVides: true, sansPj: false, horsBud: false }, adminTab: "prog", importRes: null };
+const S = { loaded: false, progs: [], cur: null, view: "gen", factMode: "lot", filt: { statut: "all", q: "", lot: "all", devisVides: true, sansPj: false, horsBud: false, dup: false }, adminTab: "prog", importRes: null };
 const P = () => S.progs.find(p => p.id === S.cur) || null;
 const D = sec => _memCache.get(ck(S.cur, sec)) || (sec === "financement" ? emptyFin() : []);
 function emptyFin() { return { dettes: [], subventions: [], bp: { budget: 0, dettes: 0, subventions: 0, fondsPropres: 0 }, notes: "" }; }
@@ -649,26 +649,68 @@ function calc() {
   for (const c in CATS) { const rr = rows.filter(r => (r.lot.cat || "TRA") === c); cats[c] = { budget: rr.reduce((s, r) => s + r.budget, 0), budgetHT: rr.reduce((s, r) => s + r.budgetHT, 0), factHT: rr.reduce((s, r) => s + r.factHT, 0), factTTC: rr.reduce((s, r) => s + r.factTTC, 0), paye: rr.reduce((s, r) => s + r.paye, 0), n: rr.length }; }
   return { rows, tot, cats };
 }
+/* ---------------- suspicions de doublons (v1.0.4) ----------------
+   Doublon probable (e) : même n° (ou réf. devis) normalisé et même fournisseur, y compris entre lots et entre programmes.
+   Suspicion (w) : même n° chez deux fournisseurs différents (n° d'au moins 4 chiffres), ou même fournisseur et même TTC
+   (factures : à moins de DUP_JOURS jours d'écart ou date manquante). Devis annulés et montants nuls ignorés.
+   Champ ajouté : dupOk (tableau d'id) sur devis et factures = paires déclarées « Pas un doublon ». */
+const DUP_JOURS = 45;
+const normNum = s => String(s || "").toUpperCase().replace(/\(.*?\)/g, "").replace(/N°/g, "").replace(/[^A-Z0-9]/g, "");
+const dDiff = (a, b) => Math.abs((new Date(a) - new Date(b)) / 864e5);
+const dupOkPair = (a, b) => (a.dupOk || []).includes(b.id) || (b.dupOk || []).includes(a.id);
+function dupRule(a, b, kind) {
+  if (a.id === b.id || dupOkPair(a, b)) return "";
+  if (kind === "d" && (a.etat === "Annulé" || b.etat === "Annulé")) return "";
+  const na = normNum(kind === "f" ? a.numero : a.ref), nb = normNum(kind === "f" ? b.numero : b.ref);
+  const fa = normF(a.fournisseur), fb = normF(b.fournisseur);
+  if (na && na === nb) { if (fa && fa === fb && na.length >= 3) return "e"; if ((na.match(/[0-9]/g) || []).length >= 4 && fa !== fb) return "w"; }
+  const ta = r2(num(a.ttc)), tb = r2(num(b.ttc));
+  if (fa && fa === fb && ta && ta === tb && (kind === "d" || !a.date || !b.date || dDiff(a.date, b.date) <= DUP_JOURS)) return "w";
+  return "";
+}
+function dupPool(sec) { const all = []; (S.progs || []).filter(p => p.id === S.cur || _memCache.has(ck(p.id, sec))).forEach(p => (_memCache.get(ck(p.id, sec)) || []).forEach(o => all.push({ o, p }))); return all; }
+function dupLab(x, kind) {
+  const o = x.o, lots = _memCache.get(ck(x.p.id, "lots")) || [], lot = (lots.find(l => l.id === o.lotId) || {}).nom || "lot ?";
+  return (x.p.id !== S.cur ? x.p.nom + " · " : "") + lot + " · " + (o.fournisseur || "sans fournisseur") + " " + ((kind === "f" ? o.numero : o.ref) || (kind === "f" ? "sans n°" : "sans réf.")) + " (" + eur(o.ttc) + (kind === "f" && o.date ? ", " + fdate(o.date) : "") + ")";
+}
+function dupFind(cand, kind) { return dupPool(kind === "f" ? "factures" : "devis").map(x => ({ x, lvl: dupRule(cand, x.o, kind) })).filter(h => h.lvl); }
+function dupScan() {
+  const out = { f: new Map(), d: new Map(), groups: [] };
+  for (const kind of ["f", "d"]) {
+    const all = dupPool(kind === "f" ? "factures" : "devis"), mine = all.filter(x => x.p.id === S.cur), pairs = [];
+    for (const x of mine) for (const y of all) { if (y.p.id === S.cur && String(y.o.id) <= String(x.o.id)) continue; const lvl = dupRule(x.o, y.o, kind); if (lvl) pairs.push([x, y, lvl]); }
+    const M = out[kind], par = {}, key = x => x.p.id + "|" + x.o.id;
+    const find = k => par[k] === k ? k : (par[k] = find(par[k]));
+    for (const [x, y, lvl] of pairs) {
+      [[x, y], [y, x]].forEach(([u, v]) => { if (u.p.id !== S.cur) return; const m = M.get(u.o.id) || { lvl: "w", with: [] }; if (lvl === "e") m.lvl = "e"; m.with.push(v); M.set(u.o.id, m); });
+      const a = key(x), b = key(y); if (!par[a]) par[a] = a; if (!par[b]) par[b] = b; par[find(a)] = find(b);
+    }
+    const G = {};
+    for (const [x, y, lvl] of pairs) { const r = find(key(x)); const g = G[r] = G[r] || { kind, lvl: "w", items: new Map() }; if (lvl === "e") g.lvl = "e"; g.items.set(key(x), x); g.items.set(key(y), y); }
+    Object.values(G).forEach(g => out.groups.push({ kind, lvl: g.lvl, items: Array.from(g.items.values()) }));
+  }
+  out.groups.sort((a, b) => a.lvl === b.lvl ? (a.kind === b.kind ? 0 : a.kind === "f" ? -1 : 1) : a.lvl === "e" ? -1 : 1);
+  return out;
+}
+const dupGet = (o, kind) => S._dup && S._dup[kind].get(o.id);
+const dupTag = (o, kind) => { const m = dupGet(o, kind); return m ? ` <span class="tag dup${m.lvl === "e" ? " e" : ""}" title="${esc((m.lvl === "e" ? "Doublon probable" : "Suspicion de doublon") + " avec : " + m.with.map(x => dupLab(x, kind)).join(" ; "))}">Doublon ?</span>` : ""; };
+const dupTxt = (o, kind, dp) => { const m = dp[kind].get(o.id); return m ? (m.lvl === "e" ? "probable" : "suspicion") : ""; };
+function dupConfirm(old, o, kind, id) {
+  if (id && normNum(kind === "f" ? old.numero : old.ref) === normNum(kind === "f" ? o.numero : o.ref) && normF(old.fournisseur) === normF(o.fournisseur) && r2(num(old.ttc)) === r2(num(o.ttc)) && (kind === "d" || old.date === o.date)) return "";
+  const hits = dupFind(Object.assign({}, old, o, { id: id || "__new", ttc: num(o.ttc) }), kind);
+  return hits.length ? (hits.some(h => h.lvl === "e") ? "Doublon probable" : "Doublon possible") + " avec : " + hits.map(h => dupLab(h.x, kind)).join(" ; ") + ". Enregistrer quand même ?" : "";
+}
+
 function controles() {
   const out = [], fa = D("factures"), dv = D("devis"), lots = D("lots"), lotN = id => (lots.find(l => l.id === id) || {}).nom || "?";
-  const seen = {};
   for (const f of fa) {
     const lab = (f.fournisseur || "Sans fournisseur") + " " + (f.numero || "sans n°") + " (" + eur(f.ttc) + ")";
-    if (f.numero) { const k = normF(f.fournisseur) + "|" + String(f.numero).trim().toUpperCase(); if (seen[k]) out.push(["e", "Facture saisie 2 fois : " + lab + ", lots " + lotN(seen[k].lotId) + " et " + lotN(f.lotId) + "."]); else seen[k] = f; }
     if (f.datePaiement && f.date && f.datePaiement < f.date) out.push(["w", "Paiement (" + fdate(f.datePaiement) + ") antérieur à la facture (" + fdate(f.date) + ") : " + lab + "."]);
     if (f.datePaiement && !f.bap) out.push(["w", "Facture payée sans bon à payer : " + lab + "."]);
     if (typeof f.taux === "number" && f.ht && Math.abs(r2(num(f.ht) * (1 + f.taux)) - num(f.ttc)) > 1) out.push(["w", "TTC incohérent avec HT et taux de TVA : " + lab + "."]);
     if (Math.abs(r2(num(f.ht) + num(f.tva) - num(f.ttc))) > TOL_TOTAUX) out.push(["e", "HT + TVA ≠ TTC (" + eur(r2(num(f.ht) + num(f.tva))) + " / " + eur(num(f.ttc)) + ") : " + lab + "."]);
     if (!f.fournisseur) out.push(["w", "Facture sans fournisseur : " + lab + " (lot " + lotN(f.lotId) + ")."]);
     if (!f.date) out.push(["w", "Facture sans date : " + lab + "."]);
-  }
-  const byAmt = {};
-  for (const f of fa) { if (!num(f.ttc) || !f.fournisseur) continue; const k = normF(f.fournisseur) + "|" + r2(num(f.ttc)).toFixed(2); (byAmt[k] = byAmt[k] || []).push(f); }
-  for (const k in byAmt) {
-    const g = byAmt[k]; if (g.length < 2) continue;
-    const nums = g.map(f => f.numero || "sans n°");
-    const sameNum = new Set(g.map(f => String(f.numero || "").trim().toUpperCase())).size < g.length;
-    out.push([sameNum ? "e" : "w", "Doublon possible (même fournisseur, même montant) : " + g[0].fournisseur + " " + eur(g[0].ttc) + " × " + g.length + ", n° " + nums.join(", ") + ", lots " + Array.from(new Set(g.map(f => lotN(f.lotId)))).join(", ") + "."]);
   }
   for (const r of calc().rows) {
     if (!r.budget && r.factTTC) out.push(["e", "Lot " + r.lot.nom + " facturé (" + eur(r.factTTC) + ") sans budget."]);
@@ -718,7 +760,7 @@ function expHead(titre) { const p = P(); return `<div class="xh"><img src="${LOG
 
 /* ---------------- Dashboard ---------------- */
 function renderDash(v) {
-  const p = P(), c = calc(), t = c.tot, ctl = controles();
+  const p = P(), c = calc(), t = c.tot, ctl = controles(), dup = S._dup = dupScan();
   const aleas = num(p.aleas) / 100;
   const kpi = (l, val, s, al) => `<div class="kpi${al ? " alert" : ""}"><div class="kl">${l}</div><div class="kv">${val}</div><div class="ks">${s || ""}</div></div>`;
   const agg = rr => { const o = {}; ["budgetHT", "budgetTVA", "initial", "avenants", "horsBudget", "budget", "nbF", "factHT", "factTVA", "factTTC", "paye", "aPayer", "residuel", "depass"].forEach(k => { o[k] = rr.reduce((s, r) => s + r[k], 0); }); o.av = o.budget ? o.factTTC / o.budget : (o.factTTC ? Infinity : 0); return o; };
@@ -742,6 +784,7 @@ function renderDash(v) {
   <tbody>${cells(t, "Totaux", "tot top")}
   ${aleas ? `<tr class="aleas"><td colspan="6">Budget de sécurité (aléas ${num(p.aleas)} %, non comptabilisé)</td><td class="n">${eur(t.budget * aleas)}</td><td colspan="9"></td></tr>` : ""}
   ${body || `<tr><td colspan="16" class="empty">Aucun lot.</td></tr>`}</tbody></table></div></div>
+  <div class="card"><h3>Suspicions de doublons (${dup.groups.length})</h3>${dup.groups.length ? `<ul class="ctl">${dup.groups.map(g => `<li><span class="lvl ${g.lvl}">${g.lvl === "e" ? "Probable" : "Suspicion"}</span>${esc((g.kind === "f" ? "Factures : " : "Devis : ") + g.items.map(x => dupLab(x, g.kind)).join(" / "))}</li>`).join("")}</ul><div class="note">Probable : même n° et même fournisseur. Suspicion : même fournisseur et même TTC (factures à moins de ${DUP_JOURS} jours d'écart), ou même n° chez deux fournisseurs. Le bouton « Pas un doublon » de la Facturation fait taire une paire.</div>` : `<div class="note">Aucune suspicion de doublon.</div>`}</div>
   <div class="card"><h3>Contrôles automatiques (${ctl.filter(x => x[0] !== "i").length})</h3>${ctl.length ? `<ul class="ctl">${ctl.map(x => `<li><span class="lvl ${x[0]}">${x[0] === "e" ? "Erreur" : x[0] === "w" ? "Alerte" : "Info"}</span>${esc(x[1])}</li>`).join("")}</ul>` : `<div class="note">Aucune anomalie détectée.</div>`}</div>`;
   $("#xdash").onclick = () => exportPNG($("#dash-exp"), "Dashboard"); $("#xdashx").onclick = exportXLSDash;
 }
@@ -888,6 +931,7 @@ function factMatch(f) {
   if (st === "bap" && !(f.bap && !f.datePaiement)) return false;
   if (st === "sanspj" && f.lien) return false;
   if (S.filt.sansPj && f.lien) return false;   // case « Factures sans pièce »
+  if (S.filt.dup && !dupGet(f, "f")) return false;   // case « Suspicions de doublons »
   if (st === "nonverif" && f.verifie) return false;
   if (st === "sansdevis" && f.devisId) return false;
   return true;
@@ -909,6 +953,7 @@ function buildParents(dv) {
 const byDateF = (a, b) => (a.date || "9999") < (b.date || "9999") ? -1 : (a.date || "9999") > (b.date || "9999") ? 1 : String(a.numero || "").localeCompare(String(b.numero || ""), "fr", { numeric: true });   // tri chronologique (sans date en dernier)
 function renderFact(v) {
   const ed = canEdit(), lots = lotsSorted(), dv = D("devis"), fa = D("factures"), byLot = S.factMode === "lot";
+  S._dup = dupScan();
   const lotN = id => (lots.find(l => l.id === id) || {}).nom || "Lot inconnu";
   const statFilt = S.filt.statut !== "all" || S.filt.sansPj;
   const facts = fa.filter(f => factMatch(f) && (S.filt.lot === "all" || f.lotId === S.filt.lot));
@@ -924,11 +969,12 @@ function renderFact(v) {
   }
   const cols = byLot ? "Fournisseur" : "Lot";
   const dim = o => byLot ? esc(o.fournisseur) : esc(lotN(o.lotId));
-  const act = (o, kind) => !ed ? "" : kind === "f" ? `<button class="ibtn" data-ef="${o.id}">Modifier</button><button class="ibtn" data-xf="${o.id}">Suppr.</button>`
-    : `${kind === "d" ? `<button class="ibtn" data-nf="${o.id}" title="Ajouter une facture sur ce devis">+ Fact.</button>` : ""}<button class="ibtn" data-ed="${o.id}">Modifier</button><button class="ibtn" data-xd="${o.id}">Suppr.</button>`;
-  const rowF = f => `<tr class="fa${f.datePaiement ? "" : " unpaid"}">${vck(f, "factures")}<td>${dim(f)}</td><td><span class="tag">Facture</span></td><td>${esc(f.numero)}</td><td class="d">${fdate(f.date)}</td><td>${esc(f.libelle)}</td><td class="dm"></td><td class="dm"></td><td class="dm"></td>
+  const ndB = (o, k) => dupGet(o, k) ? `<button class="ibtn" data-nd="${k}|${o.id}" title="Déclarer que ce n'est pas un doublon">Pas un doublon</button>` : "";
+  const act = (o, kind) => !ed ? "" : kind === "f" ? `<button class="ibtn" data-ef="${o.id}">Modifier</button><button class="ibtn" data-xf="${o.id}">Suppr.</button>${ndB(o, "f")}`
+    : `${kind === "d" ? `<button class="ibtn" data-nf="${o.id}" title="Ajouter une facture sur ce devis">+ Fact.</button>` : ""}<button class="ibtn" data-ed="${o.id}">Modifier</button><button class="ibtn" data-xd="${o.id}">Suppr.</button>${ndB(o, "d")}`;
+  const rowF = f => `<tr class="fa${f.datePaiement ? "" : " unpaid"}">${vck(f, "factures")}<td>${dim(f)}</td><td><span class="tag">Facture</span>${dupTag(f, "f")}</td><td>${esc(f.numero)}</td><td class="d">${fdate(f.date)}</td><td>${esc(f.libelle)}</td><td class="dm"></td><td class="dm"></td><td class="dm"></td>
     <td class="n">${eur(f.ht)}</td><td class="n">${eur(f.tva)}</td><td class="n">${eur(f.ttc)}</td><td></td><td>${fStatut(f)}</td><td class="d${f.datePaiement ? "" : " nopay"}">${f.datePaiement ? fdate(f.datePaiement) : "à saisir"}</td><td>${pjLink(f.lien)}</td><td class="acts">${act(f, "f")}</td></tr>`;
-  const rowAv = a => `<tr class="avl">${vck(a, "devis")}<td>${dim(a)}</td><td><span class="tag av">Avenant</span>${a.horsBudget ? ` <span class="tag hb" title="Hors budget initial">Hors budget</span>` : ""}${a.etat === "Annulé" ? ` <span class="tag ann">Annulé</span>` : ""}</td><td>${esc(a.ref)}</td><td>${esc(a.etat && a.etat !== "Annulé" ? a.etat : "")}</td><td>${esc([a.objet, a.description].filter(Boolean).join(" · "))}</td>
+  const rowAv = a => `<tr class="avl">${vck(a, "devis")}<td>${dim(a)}</td><td><span class="tag av">Avenant</span>${dupTag(a, "d")}${a.horsBudget ? ` <span class="tag hb" title="Hors budget initial">Hors budget</span>` : ""}${a.etat === "Annulé" ? ` <span class="tag ann">Annulé</span>` : ""}</td><td>${esc(a.ref)}</td><td>${esc(a.etat && a.etat !== "Annulé" ? a.etat : "")}</td><td>${esc([a.objet, a.description].filter(Boolean).join(" · "))}</td>
     <td class="n dm">${eur(devisHT(a))}</td><td class="n dm">${tvaCell(devisHT(a), num(a.ttc))}</td><td class="n dm">${eur(a.ttc)}</td><td></td><td></td><td></td><td></td><td></td><td></td><td>${pjLink(a.lien)}</td><td class="acts">${act(a, "a")}</td></tr>`;
   const allPar = buildParents(dv);
   let html = "";
@@ -943,8 +989,9 @@ function renderFact(v) {
       const allF = fa.filter(f => ids.has(f.devisId));
       const fShow = fd.filter(txtMatch).sort(byDateF);
       const dShow = txtMatch(d) || avs.some(txtMatch) || fShow.length;
-      if (statFilt && !fd.length && !(S.filt.statut === "nonverif" && (!d.verifie || avs.some(a => !a.verifie)))) continue;
-      if (!S.filt.devisVides && !allF.length) continue;
+      const devDup = S.filt.dup && [d].concat(avs).some(x => dupGet(x, "d"));
+      if ((statFilt || S.filt.dup) && !fd.length && !devDup && !(S.filt.statut === "nonverif" && (!d.verifie || avs.some(a => !a.verifie)))) continue;
+      if (!S.filt.devisVides && !allF.length && !devDup) continue;
       if (S.filt.horsBud && !(d.horsBudget || avs.some(a => a.horsBudget))) continue;   // case « Devis hors budget initial »
       if (!dShow) continue;
       const act_ = [d].concat(avs).filter(x => x.etat !== "Annulé");
@@ -957,7 +1004,7 @@ function renderFact(v) {
       const reliq = dTTC - pTTC;
       const pCells = `<td class="n">${eur(pHT)}</td><td class="n">${eur(pTVA)}</td><td class="n">${eur(pTTC)}</td><td class="n${reliq < -0.005 ? " neg" : ""}"><b>${eur(reliq)}</b></td><td>${avCell(av, pTTC)}</td>`;
       const npNote = nonPaye ? `<div class="note">facturé non payé ${eur(nonPaye)}</div>` : "";
-      const head = `<td>${dim(d)}</td><td><span class="tag ${d.avenant ? "av" : "dv"}">${d.avenant ? "Avenant" : "Devis"}</span>${d.horsBudget ? ` <span class="tag hb" title="Hors budget initial">Hors budget</span>` : ""}${d.etat === "Annulé" ? ` <span class="tag ann">Annulé</span>` : ""}</td><td>${esc(d.ref)}</td><td>${esc(d.etat && d.etat !== "Annulé" ? d.etat : "")}</td>`;
+      const head = `<td>${dim(d)}</td><td><span class="tag ${d.avenant ? "av" : "dv"}">${d.avenant ? "Avenant" : "Devis"}</span>${dupTag(d, "d")}${d.horsBudget ? ` <span class="tag hb" title="Hors budget initial">Hors budget</span>` : ""}${d.etat === "Annulé" ? ` <span class="tag ann">Annulé</span>` : ""}</td><td>${esc(d.ref)}</td><td>${esc(d.etat && d.etat !== "Annulé" ? d.etat : "")}</td>`;
       if (!avs.length) {
         rows += `<tr class="dv">${vck(d, "devis")}${head}<td>${esc([d.objet, d.description].filter(Boolean).join(" · "))}${npNote}</td>${dCells(dHT, dTTC, true)}${pCells}<td></td><td>${pjLink(d.lien)}</td><td class="acts">${act(d, "d")}</td></tr>` + fShow.map(rowF).join("");
       } else {
@@ -972,7 +1019,8 @@ function renderFact(v) {
     if (!rows) continue;
     const inG = f => byLot ? f.lotId === g.key : normF(f.fournisseur) === g.key;
     const bud = gd.filter(d => d.etat !== "Annulé").reduce((s, d) => s + num(d.ttc), 0), fTot = fa.filter(inG).reduce((s, f) => s + num(f.ttc), 0), pTot = fa.filter(f => inG(f) && f.datePaiement).reduce((s, f) => s + num(f.ttc), 0);
-    html += `<div class="grp"><div class="grph"><b>${esc(g.titre)}</b>${g.sub ? `<span class="tag">${esc(g.sub)}</span>` : ""}<div class="chips"><span>Devis TTC <b>${eur(bud)}</b></span><span>Facturé <b>${eur(fTot)}</b></span><span>Payé <b>${eur(pTot)}</b></span><span>Avancement <b>${bud ? pct(pTot / bud) : "sans devis"}</b></span></div></div>
+    const nbTot = fa.filter(f => inG(f) && !dv.some(d => d.id === f.devisId)).reduce((s, f) => s + num(f.ttc), 0);   // facturé sans devis rattaché = non budgété
+    html += `<div class="grp"><div class="grph"><b>${esc(g.titre)}</b>${g.sub ? `<span class="tag">${esc(g.sub)}</span>` : ""}<div class="chips"><span>Devis TTC <b>${eur(bud)}</b></span><span>Facturé <b>${eur(fTot)}</b></span><span${Math.abs(nbTot) > 0.005 ? ' class="nb"' : ""} title="Factures sans devis rattaché">dont non budgété <b>${eur(nbTot)} TTC</b></span><span>Payé <b>${eur(pTot)}</b></span><span>Avancement <b>${bud ? pct(pTot / bud) : "sans devis"}</b></span></div></div>
      <div class="scroll"><table class="t ft">${FACT_COLS}<thead><tr><th class="vc" title="Vérifié (temporaire)">Vérif.</th><th>${cols}</th><th>Type</th><th>Réf. devis / N° facture</th><th>Date / état</th><th>Objet / libellé</th><th class="n dm">HT devis</th><th class="n dm">TVA devis</th><th class="n dm">TTC devis</th><th class="n">HT payé</th><th class="n">TVA payée</th><th class="n">TTC payé</th><th class="n">Reliquat budget</th><th>Statut</th><th>Date paiement</th><th>Pièce</th><th></th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
   }
   v.innerHTML = `<div class="vhead"><div><h2>Facturation</h2><div class="vsub">${dv.length} devis · ${fa.length} factures · <b>${dv.filter(x => x.verifie).length + fa.filter(x => x.verifie).length} / ${dv.length + fa.length} lignes vérifiées</b></div></div>
@@ -983,6 +1031,7 @@ function renderFact(v) {
    <label style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="fDv"${S.filt.devisVides ? " checked" : ""}> Devis sans facture</label>
    <label style="display:flex;gap:6px;align-items:center" title="N'affiche que les factures sans lien vers la pièce"><input type="checkbox" id="fPj"${S.filt.sansPj ? " checked" : ""}> Factures sans pièce</label>
    <label style="display:flex;gap:6px;align-items:center" title="N'affiche que les devis et avenants cochés « Hors budget initial »"><input type="checkbox" id="fHb"${S.filt.horsBud ? " checked" : ""}> Devis hors budget initial</label>
+   <label style="display:flex;gap:6px;align-items:center" title="N'affiche que les devis et factures suspectés d'être en double"><input type="checkbox" id="fDup"${S.filt.dup ? " checked" : ""}> Suspicions de doublons (${S._dup.f.size + S._dup.d.size})</label>
    <input type="search" id="fQ" placeholder="Rechercher fournisseur, n°, montant…" value="${esc(S.filt.q)}"></div>
   <div id="factList">${html || `<div class="card empty">Aucun devis ni facture pour ce filtre.</div>`}</div>`;
   $("#fSt").value = S.filt.statut;
@@ -992,12 +1041,18 @@ function renderFact(v) {
   $("#fDv").onchange = e => { S.filt.devisVides = e.target.checked; renderView(); };
   $("#fPj").onchange = e => { S.filt.sansPj = e.target.checked; renderView(); };
   $("#fHb").onchange = e => { S.filt.horsBud = e.target.checked; renderView(); };
+  $("#fDup").onchange = e => { S.filt.dup = e.target.checked; renderView(); };
   $("#fQ").oninput = e => { S.filt.q = e.target.value; clearTimeout(S._qt); S._qt = setTimeout(() => { renderView(); const q = $("#fQ"); q.focus(); q.setSelectionRange(q.value.length, q.value.length); }, 250); };
   $("#xXls").onclick = exportXLS; $("#xCsv").onclick = exportCSV; $("#xPdf").onclick = exportPDF;
   if (!ed) return;
   $("#nDev").onclick = () => editDevis(null); $("#nFac").onclick = () => editFacture(null);
   $$("[data-ed]").forEach(b => b.onclick = () => editDevis(b.dataset.ed));
   $$("[data-ef]").forEach(b => b.onclick = () => editFacture(b.dataset.ef));
+  $$("[data-nd]").forEach(b => b.onclick = async () => {
+    const [k, oid] = b.dataset.nd.split("|"), sec = k === "f" ? "factures" : "devis", m = dupGet({ id: oid }, k); if (!m) return;
+    if (!(await confirmDlg("Ce n'est pas un doublon de : " + m.with.map(x => dupLab(x, k)).join(" ; ") + " ? L'alerte disparaîtra pour ces lignes.", "Oui, pas un doublon", "Annuler"))) return;
+    save(sec, D(sec).map(x => x.id === oid ? Object.assign({}, x, { dupOk: Array.from(new Set((x.dupOk || []).concat(m.with.map(w => w.o.id)))) }) : x)); renderView();
+  });
   $$("[data-nf]").forEach(b => b.onclick = () => editFacture(null, b.dataset.nf));
   $$("[data-xd]").forEach(b => b.onclick = async () => {
     const d = D("devis").find(x => x.id === b.dataset.xd); const n = D("factures").filter(f => f.devisId === d.id).length;
@@ -1048,7 +1103,7 @@ function editDevis(id) {
     return "";
   },
   [[["fournisseur", 10], ["avenant", 5], ["ref", 8], ["etat", 8], ["objet", 11], ["description", 14], ["ht", 7], ["taux", 7], ["ttc", 8], ["lien", 14]],
-   [["lotId", 14], ["parentId", 28], ["assurance", 14], ["horsBudget", 18], ["", 18]]]);
+   [["lotId", 14], ["parentId", 28], ["assurance", 14], ["horsBudget", 18], ["", 18]]], o => dupConfirm(d, o, "d", id));
 }
 function parOpts(lotId, selfId) { return [["", "Aucun"]].concat(D("devis").filter(d => !d.avenant && d.lotId === lotId && d.id !== selfId).map(d => [d.id, (d.fournisseur || "?") + " · " + (d.ref || "sans réf.") + " · " + eur(d.ttc)])); }
 function wireTva(dlg, withTva) {
@@ -1088,12 +1143,9 @@ function editFacture(id, devisId) {
     ds.addEventListener("change", () => { const d = dvs.find(x => x.id === ds.value); if (d) { ls.value = d.lotId; fo.value = d.fournisseur; if (d.taux != null) { dlg.querySelector("[name=taux]").value = String(d.taux); dlg.querySelector("[name=taux]").dispatchEvent(new Event("change")); } } });
     const tt = dlg.querySelector("[name=ttc]"), ht = dlg.querySelector("[name=ht]");
     const chk = () => {
-      const others = D("factures").filter(x => x.id !== id && normF(x.fournisseur) === normF(fo.value) && normF(fo.value));
-      const dupN = nu.value.trim() && others.some(x => String(x.numero || "").trim().toUpperCase() === nu.value.trim().toUpperCase());
-      const m = r2(num(tt.value)); const dupM = m ? others.filter(x => r2(num(x.ttc)) === m) : [];
       const msg = [];
-      if (dupN) msg.push("Ce n° de facture existe déjà pour ce fournisseur.");
-      if (dupM.length) msg.push("Même fournisseur et même montant TTC déjà saisi : n° " + dupM.map(x => x.numero || "sans n°").join(", ") + ". Vérifie qu'il ne s'agit pas d'un doublon.");
+      const hits = dupFind(Object.assign({}, f, { id: id || "__new", fournisseur: fo.value, numero: nu.value, ttc: num(tt.value), date: dlg.querySelector("[name=date]").value }), "f");
+      if (hits.length) msg.push((hits.some(h => h.lvl === "e") ? "Doublon probable" : "Doublon possible") + " avec : " + hits.map(h => dupLab(h.x, "f")).join(" ; ") + ".");
       const tv = dlg.querySelector("[name=tva]"), ec = r2(num(ht.value) + num(tv.value) - num(tt.value));
       if (Math.abs(ec) > TOL_TOTAUX) msg.push("HT + TVA ≠ TTC (écart " + eur(ec) + ").");
       const dF = dlg.querySelector("[name=date]").value, dP = dlg.querySelector("[name=datePaiement]").value;
@@ -1107,11 +1159,11 @@ function editFacture(id, devisId) {
     if (Math.abs(ecF) > TOL_TOTAUX) return "Totaux incohérents : HT + TVA = " + eur(r2(num(o.ht) + num(o.tva))) + " ≠ TTC " + eur(num(o.ttc)) + " (écart " + eur(ecF) + ").";
     return "";
   }, [[["fournisseur", 9], ["numero", 7], ["date", 7], ["libelle", 11], ["ht", 6], ["taux", 7], ["tva", 6], ["ttc", 6], ["bap", 5], ["datePaiement", 7], ["acquittee", 5], ["lien", 11]],
-      [["lotId", 12], ["devisId", 26], ["avancement", 7], ["remise", 7], ["compte", 9], ["", 26]]]);
+      [["lotId", 12], ["devisId", 26], ["avancement", 7], ["remise", 7], ["compte", 9], ["", 26]]], o => dupConfirm(f, o, "f", id));
 }
 
 /* ---------------- fenêtres ---------------- */
-function formDlg(title, fields, val, onSave, onOpen, validate, layout) {
+function formDlg(title, fields, val, onSave, onOpen, validate, layout, confirmFn) {
   const ov = document.createElement("div"); ov.className = "ovl";
   const fld = f => {
     const v = val[f.k] == null ? "" : val[f.k], id = "f_" + f.k;
@@ -1141,6 +1193,8 @@ function formDlg(title, fields, val, onSave, onOpen, validate, layout) {
     const miss = fields.filter(f => f.req && f.t !== "chk" && !String(o[f.k]).trim());
     if (miss.length) { ov.querySelector(".ferr").textContent = "Champ obligatoire : " + miss.map(f => f.l).join(", "); return; }
     const err = validate ? validate(o) : ""; if (err) { ov.querySelector(".ferr").textContent = err; return; }
+    const cm = confirmFn ? confirmFn(o) : "";   // ex. doublon possible : confirmation explicite
+    if (cm) { confirmDlg(cm, "Enregistrer quand même", "Annuler").then(ok => { if (ok) { close(); onSave(o); } }); return; }
     close(); onSave(o);
   };
   if (onOpen) onOpen(ov);
@@ -1201,7 +1255,7 @@ function exportPDF() {
   }
   const doc = new J.jsPDF({ orientation: "landscape", unit: "mm", format: "a3" });
   const titre = p.nom + (p.libelle ? " · " + p.libelle : "") + " : Facturation " + (S.factMode === "lot" ? "par lot" : "par fournisseur");
-  const filt = [S.filt.lot !== "all" ? "lot " + lotName(S.filt.lot) : "", S.filt.statut !== "all" ? $("#fSt").selectedOptions[0].textContent.toLowerCase() : "", S.filt.sansPj ? "factures sans pièce" : "", S.filt.horsBud ? "devis hors budget initial" : "", S.filt.q ? "recherche « " + S.filt.q + " »" : ""].filter(Boolean).join(", ");
+  const filt = [S.filt.lot !== "all" ? "lot " + lotName(S.filt.lot) : "", S.filt.statut !== "all" ? $("#fSt").selectedOptions[0].textContent.toLowerCase() : "", S.filt.sansPj ? "factures sans pièce" : "", S.filt.horsBud ? "devis hors budget initial" : "", S.filt.dup ? "suspicions de doublons" : "", S.filt.q ? "recherche « " + S.filt.q + " »" : ""].filter(Boolean).join(", ");
   const W = doc.internal.pageSize.getWidth();
   const devisCols = new Set(ths.map((th, i) => th.classList.contains("dm") ? i : -1).filter(i => i >= 0));
   const numCols = new Set(ths.map((th, i) => th.classList.contains("n") ? i : -1).filter(i => i >= 0));
@@ -1306,16 +1360,16 @@ function xlsFree(rows, widths, merges) {
 }
 const E = (v, x) => Object.assign({ v: v == null ? "" : (typeof v === "number" ? r2(v) : v), t: "eur" }, x || {});
 function shDevis() {
-  const p = P(), dv = D("devis"), fa = D("factures"), parX = buildParents(dv), tx = t => t == null ? "mixte" : t;
-  return xlsTable(["Programme", "Lot", "Fournisseur", "Type", "Réf. devis", "Devis initial", "Objet", "Description", "État", "HT", "Taux TVA", "TTC", "Hors budget initial", "Facturé TTC", "Payé", "Assurance", "Lien devis", "Vérifié"],
-    dv.map(d => { const f = fa.filter(x => x.devisId === d.id); return [p.nom, lotName(d.lotId), d.fournisseur, d.avenant ? "Avenant" : "Devis", d.ref, parX[d.id] ? devisRef(parX[d.id]) : "", d.objet, d.description, d.etat, r2(num(d.ht)), tx(d.taux), r2(num(d.ttc)), d.horsBudget ? "oui" : "non", r2(f.reduce((s, x) => s + num(x.ttc), 0)), r2(f.filter(x => x.datePaiement).reduce((s, x) => s + num(x.ttc), 0)), d.assurance ? "oui" : "non", d.lien || "", d.verifie ? "oui" : "non"]; }),
-    ["s", "s", "s", "s", "s", "s", "s", "s", "s", "eur", "pct", "eur", "eur", "eur", "s", "s", "s"], [12, 28, 24, 9, 16, 16, 28, 30, 14, 14, 9, 14, 14, 14, 10, 40, 9]);
+  const p = P(), dv = D("devis"), fa = D("factures"), parX = buildParents(dv), tx = t => t == null ? "mixte" : t, dp = dupScan();
+  return xlsTable(["Programme", "Lot", "Fournisseur", "Type", "Réf. devis", "Devis initial", "Objet", "Description", "État", "HT", "Taux TVA", "TTC", "Hors budget initial", "Facturé TTC", "Payé", "Assurance", "Lien devis", "Vérifié", "Suspicion doublon"],
+    dv.map(d => { const f = fa.filter(x => x.devisId === d.id); return [p.nom, lotName(d.lotId), d.fournisseur, d.avenant ? "Avenant" : "Devis", d.ref, parX[d.id] ? devisRef(parX[d.id]) : "", d.objet, d.description, d.etat, r2(num(d.ht)), tx(d.taux), r2(num(d.ttc)), d.horsBudget ? "oui" : "non", r2(f.reduce((s, x) => s + num(x.ttc), 0)), r2(f.filter(x => x.datePaiement).reduce((s, x) => s + num(x.ttc), 0)), d.assurance ? "oui" : "non", d.lien || "", d.verifie ? "oui" : "non", dupTxt(d, "d", dp)]; }),
+    ["s", "s", "s", "s", "s", "s", "s", "s", "s", "eur", "pct", "eur", "s", "eur", "eur", "s", "s", "s", "s"], [12, 28, 24, 9, 16, 16, 28, 30, 14, 14, 9, 14, 12, 14, 14, 10, 40, 9, 14]);
 }
 function shFactures() {
-  const p = P(), fa = D("factures"), tx = t => t == null ? "mixte" : t;
-  return xlsTable(["Programme", "Lot", "Fournisseur", "Réf. devis", "N° facture", "Date facture", "Libellé", "HT", "Taux TVA", "TVA", "TTC", "Bon à payer", "Date paiement", "Acquittée", "Réglé via", "Lien facture", "Vérifié"],
-    fa.map(f => [p.nom, lotName(f.lotId), f.fournisseur, devisRef(f.devisId), f.numero, xlDate(f.date), f.libelle, r2(num(f.ht)), tx(f.taux), r2(num(f.tva)), r2(num(f.ttc)), f.bap ? "oui" : "non", xlDate(f.datePaiement), f.acquittee ? "oui" : "non", f.compte, f.lien || "", f.verifie ? "oui" : "non"]),
-    ["s", "s", "s", "s", "s", "date", "s", "eur", "pct", "eur", "eur", "s", "date", "s", "s", "s", "s"], [12, 28, 24, 16, 16, 13, 28, 14, 9, 13, 14, 11, 13, 10, 14, 40, 9]);
+  const p = P(), fa = D("factures"), tx = t => t == null ? "mixte" : t, dp = dupScan();
+  return xlsTable(["Programme", "Lot", "Fournisseur", "Réf. devis", "N° facture", "Date facture", "Libellé", "HT", "Taux TVA", "TVA", "TTC", "Bon à payer", "Date paiement", "Acquittée", "Réglé via", "Lien facture", "Vérifié", "Suspicion doublon"],
+    fa.map(f => [p.nom, lotName(f.lotId), f.fournisseur, devisRef(f.devisId), f.numero, xlDate(f.date), f.libelle, r2(num(f.ht)), tx(f.taux), r2(num(f.tva)), r2(num(f.ttc)), f.bap ? "oui" : "non", xlDate(f.datePaiement), f.acquittee ? "oui" : "non", f.compte, f.lien || "", f.verifie ? "oui" : "non", dupTxt(f, "f", dp)]),
+    ["s", "s", "s", "s", "s", "date", "s", "eur", "pct", "eur", "eur", "s", "date", "s", "s", "s", "s", "s"], [12, 28, 24, 16, 16, 13, 28, 14, 9, 13, 14, 11, 13, 10, 14, 40, 9, 14]);
 }
 function shDash() {
   const p = P(), c = calc(), t = c.tot, F2 = xHex(tint(p.couleur, 0.20)), F3 = xHex(tint(p.couleur, 0.32));
