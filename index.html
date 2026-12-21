@@ -389,7 +389,7 @@ function parseFinancement(wb, X) {
    DaddyChantier : suivi budgétaire des chantiers (Daddy'Suite)
    Socle Applicatif Daddy'Suite v5.0 : Vanilla JS, Supabase REST
    ============================================================ */
-const APP = { nom: "DaddyChantier", version: "v1.0.4", build: "17-DEC-2026", prefix: "dc" };
+const APP = { nom: "DaddyChantier", version: "v1.0.5", build: "18-DEC-2026", prefix: "dc" };
 /* ---- Supabase : renseigner l'URL et la clé anon du projet dédié ---- */
 const SB_URL = "https://priuermqdavmzufrqmem.supabase.co";   // projet Supabase dédié DaddyChantier
 const SB_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InByaXVlcm1xZGF2bXp1ZnJxbWVtIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY5OTM2MTMsImV4cCI6MjExMjU2OTYxM30.GrfuGAVvEklsVszytyymGgJxEM3HUGK-xk9tl13PCsY";
@@ -1117,14 +1117,14 @@ function fournisseurs() { return Array.from(new Set(D("devis").map(d => d.fourni
 function editFacture(id, devisId) {
   const dvs = D("devis");
   const base = devisId ? dvs.find(d => d.id === devisId) : null;
-  const f = D("factures").find(x => x.id === id) || { lotId: base ? base.lotId : (S.filt.lot !== "all" ? S.filt.lot : (lotsSorted()[0] || {}).id), devisId: devisId || "", fournisseur: base ? base.fournisseur : "", date: todayISO(), numero: "", libelle: "", avancement: 0, ht: 0, taux: base && base.taux != null ? base.taux : 0.2, tva: 0, ttc: 0, remise: 0, bap: false, datePaiement: "", acquittee: false, compte: "", lien: "" };
+  const f = D("factures").find(x => x.id === id) || { lotId: base ? base.lotId : (S.filt.lot !== "all" ? S.filt.lot : (lotsSorted()[0] || {}).id), devisId: devisId || "", fournisseur: base ? base.fournisseur : "", date: "", numero: "", libelle: "", avancement: 0, ht: 0, taux: base && base.taux != null ? base.taux : 0.2, tva: 0, ttc: 0, remise: 0, bap: true, datePaiement: todayISO(), acquittee: false, compte: "", lien: "" };
   const dLab = d => (d.fournisseur || "?") + " · " + (d.ref || "sans réf.") + " · " + eur(d.ttc) + (d.avenant ? " (avenant)" : "");
   const devOpts = () => [["", "Sans devis"]].concat(dvs.map(d => [d.id, dLab(d)]));
   const devHtml = sel => `<option value="">Sans devis</option>` + lotsSorted().map(l => { const ds = dvs.filter(d => d.lotId === l.id); return ds.length ? `<optgroup label="${esc(l.nom)}">${ds.map(d => `<option value="${esc(d.id)}"${d.id === sel ? " selected" : ""}>${esc(dLab(d))}</option>`).join("")}</optgroup>` : ""; }).join("");
   formDlg(id ? "Modifier la facture" : "Nouvelle facture", [
     { k: "lotId", l: "Lot", t: "sel", opts: lotsSorted().map(l => [l.id, l.nom]), req: 1 }, { k: "devisId", l: "Devis rattaché (modifiable)", t: "sel", opts: devOpts() },
     { k: "fournisseur", l: "Fournisseur", list: fournisseurs(), req: 1 }, { k: "numero", l: "N° facture" },
-    { k: "date", l: "Date facture", t: "date" }, { k: "libelle", l: "Libellé" },
+    { k: "date", l: "Date facture *", t: "date" }, { k: "libelle", l: "Libellé" },
     { k: "ht", l: "HT", t: "num" }, { k: "taux", l: "Taux TVA", t: "sel", opts: TAUX }, { k: "tva", l: "TVA", t: "num" }, { k: "ttc", l: "TTC", t: "num" },
     { k: "avancement", l: "Avancement déclaré %", t: "num" }, { k: "remise", l: "Remise / retenue", t: "num" },
     { k: "bap", l: "Bon à payer", t: "chk" }, { k: "datePaiement", l: "Date paiement", t: "date" },
@@ -1156,6 +1156,7 @@ function editFacture(id, devisId) {
     };
     [nu, fo, tt, ht, dlg.querySelector("[name=tva]")].forEach(e => e.addEventListener("input", chk)); ["date", "datePaiement"].forEach(k => dlg.querySelector("[name=" + k + "]").addEventListener("change", chk)); dlg.querySelector("[name=taux]").addEventListener("change", () => setTimeout(chk, 0)); chk();
   }, o => {
+    if (!o.date) return "La date de facture est obligatoire.";   // v1.0.4 : date facture saisie obligatoirement (plus de valeur par défaut)
     if (o.lien && !safeUrl(o.lien)) return "Le lien doit commencer par https://";
     const ecF = r2(num(o.ht) + num(o.tva) - num(o.ttc));
     if (Math.abs(ecF) > TOL_TOTAUX) return "Totaux incohérents : HT + TVA = " + eur(r2(num(o.ht) + num(o.tva))) + " ≠ TTC " + eur(num(o.ttc)) + " (écart " + eur(ecF) + ").";
